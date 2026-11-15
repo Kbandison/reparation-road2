@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { createClient } from '@/lib/supabase/server';
 import { PageHeader } from '@/components/shared/page-header';
-import { AdminRelatedRecordsManager } from '@/components/admin/admin-related-records-manager';
+import { RelatedRecordsTabs } from '@/components/admin/related-records-tabs';
 import type { Collection } from '@/lib/types';
 
 export const metadata: Metadata = { title: 'Admin — Related Records' };
@@ -20,8 +20,12 @@ export default async function AdminRelatedRecordsPage() {
 
   return (
     <>
-      <PageHeader eyebrow="Admin" title="Related Records" />
-      <AdminRelatedRecordsManager collections={collections} />
+      <PageHeader
+        eyebrow="Admin"
+        title="Related Records"
+        description="Links between records. The site finds them by matching the people each record names; here you confirm the right ones, reject the wrong ones, and add your own."
+      />
+      <RelatedRecordsTabs collections={collections} />
     </>
   );
 }

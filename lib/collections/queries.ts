@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { createAdminClient } from '@/lib/supabase/admin';
-import type { Collection, CollectionRecord, RelatedRecord } from '@/lib/types';
+import type { Collection, CollectionRecord } from '@/lib/types';
 
 // Above this row count, skip the extra exact-count scans used for
 // illegible-last ordering — they make very large collections slow to load.
@@ -263,21 +263,6 @@ export async function getRecordBySlug(
 
   const { data: byId } = await idQuery.maybeSingle();
   return byId ? (byId as CollectionRecord) : null;
-}
-
-export async function getRelatedRecords(
-  supabase: SupabaseClient,
-  recordId: string,
-  tableName: string
-): Promise<RelatedRecord[]> {
-  const { data, error } = await supabase
-    .from('related_records')
-    .select('*')
-    .or(`source_record_id.eq.${recordId},target_record_id.eq.${recordId}`)
-    .order('display_priority');
-
-  if (error) return [];
-  return (data || []) as RelatedRecord[];
 }
 
 /** What the admin import (and the Upload Images page's spreadsheet import) needs about each collection. */

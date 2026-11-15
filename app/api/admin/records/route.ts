@@ -1,6 +1,56 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { after, NextRequest, NextResponse } from 'next/server';
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { matchRecord } from '@/lib/people-index/matches';
+import {
+  indexRecords,
+  reindexTable,
+  removeCollectionRecords,
+  removeRecords,
+  syncQuietly,
+} from '@/lib/people-index/sync';
+
+// A whole-collection edit re-reads every record into the people index afterwards.
+export const maxDuration = 300;
+
+// Related Records are matched through the people index, so every change to a
+// record is followed by the matching change there, after the response is sent.
+
+/** Records that were added or edited: index them again and redo their matches. */
+function reindexAfter(supabase: SupabaseClient, tableName: string, ids: string[]) {
+  after(() =>
+    syncQuietly(`reindex ${tableName}`, async () => {
+      await indexRecords(supabase, tableName, ids);
+      // A few edited records are rematched now; a large batch is rematched as each is next opened.
+      if (ids.length <= 25) for (const id of ids) await matchRecord(supabase, { table_name: tableName, record_id: id });
+    }),
+  );
+}
+
+/** A whole collection's records were deleted: drop them from the index. */
+function forgetCollectionAfter(
+  supabase: SupabaseClient,
+  tableName: string,
+  discriminatorColumn?: string,
+  discriminatorValue?: string,
+) {
+  after(() =>
+    syncQuietly(`forget ${tableName}`, async () => {
+      const { data } = await supabase
+        .from('collections')
+        .select('id, discriminator_column, discriminator_value')
+        .eq('table_name', tableName);
+      const emptied = (data ?? []).filter((c) =>
+        discriminatorColumn && discriminatorValue
+          ? c.discriminator_column === discriminatorColumn &&
+            String(c.discriminator_value ?? '').toLowerCase() === discriminatorValue.toLowerCase()
+          : true,
+      );
+      for (const c of emptied) await removeCollectionRecords(supabase, c.id);
+    }),
+  );
+}
 
 async function verifyAdmin() {
   const supabase = await createClient();
@@ -27,6 +77,7 @@ export async function POST(request: NextRequest) {
   const { data, error } = await supabase.from(tableName).insert(payload).select().single();
   if (error) return NextResponse.json({ error: error.message }, { status: 400 });
 
+  if (data?.id !== undefined && data?.id !== null) reindexAfter(supabase, tableName, [String(data.id)]);
   return NextResponse.json({ success: true, record: data });
 }
 
@@ -47,6 +98,7 @@ export async function PATCH(request: NextRequest) {
   if (id) {
     const { error } = await supabase.from(tableName).update(payload).eq('id', id);
     if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+    reindexAfter(supabase, tableName, [String(id)]);
     return NextResponse.json({ success: true, updated: 1 });
   }
 
@@ -58,6 +110,7 @@ export async function PATCH(request: NextRequest) {
       const { error } = await supabase.from(tableName).update(payload).in('id', chunk);
       if (error) return NextResponse.json({ error: error.message }, { status: 400 });
     }
+    reindexAfter(supabase, tableName, ids.map(String));
     return NextResponse.json({ success: true, updated: ids.length });
   }
 
@@ -71,6 +124,7 @@ export async function PATCH(request: NextRequest) {
       : query.not('id', 'is', null);
     const { error } = await query;
     if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+    after(() => syncQuietly(`reindex ${tableName}`, () => reindexTable(supabase, tableName)));
     return NextResponse.json({ success: true, updated: 'all' });
   }
 
@@ -92,6 +146,7 @@ export async function DELETE(request: NextRequest) {
   if (id) {
     const { error } = await supabase.from(tableName).delete().eq('id', id);
     if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+    after(() => syncQuietly(`remove from ${tableName}`, () => removeRecords(supabase, tableName, [String(id)])));
     return NextResponse.json({ success: true, deleted: 1 });
   }
 
@@ -103,6 +158,7 @@ export async function DELETE(request: NextRequest) {
       const { error } = await supabase.from(tableName).delete().in('id', chunk);
       if (error) return NextResponse.json({ error: error.message }, { status: 400 });
     }
+    after(() => syncQuietly(`remove from ${tableName}`, () => removeRecords(supabase, tableName, ids.map(String))));
     return NextResponse.json({ success: true, deleted: ids.length });
   }
 
@@ -116,6 +172,7 @@ export async function DELETE(request: NextRequest) {
       : query.not('id', 'is', null);
     const { error } = await query;
     if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+    forgetCollectionAfter(supabase, tableName, discriminatorColumn, discriminatorValue);
     return NextResponse.json({ success: true, deleted: 'all' });
   }
 

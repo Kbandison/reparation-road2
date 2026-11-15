@@ -261,22 +261,39 @@ export interface RelatedRecord {
   display_priority: number;
   is_bidirectional: boolean;
   is_featured: boolean;
+  /** Set by the API when the linked record is in a collection the viewer can't open; its name is then withheld. */
+  locked?: 'login' | 'subscribe';
 }
 
-export interface AlgorithmicMatch {
-  id: string;
-  slug: string;
-  name: string;
+/** How sure the matcher is of a link. "possible" is shown to admins only. */
+export type RelatedMatchTier = 'strong' | 'likely' | 'possible';
+
+/** A link the matcher found between the open record and another one. */
+export interface RelatedMatch {
+  matchId: string;
+  tier: RelatedMatchTier;
+  /** An admin has confirmed it. */
+  verified: boolean;
   collectionSlug: string;
   collectionName: string;
-  tableName: string;
-  matchReasons: string[];
-  score: number;
+  /**
+   * Set when the other record is in a collection this viewer can't open: the
+   * card then says a match exists there and carries none of the fields below.
+   */
+  locked?: 'login' | 'subscribe';
+  id?: string;
+  slug?: string;
+  name?: string;
+  /** What connects the two records, e.g. "Possibly the same person". */
+  label?: string;
+  reasons?: string[];
 }
 
 export interface RelatedRecordsResponse {
   curated: RelatedRecord[];
-  algorithmic: AlgorithmicMatch[];
+  matches: RelatedMatch[];
+  /** Signed-in viewers can report a match as wrong. */
+  canFlag: boolean;
 }
 
 // ── Family tree ──────────────────────────────────────────────────────────
