@@ -190,11 +190,14 @@ export async function loadRelatedRecords(
       }
       continue;
     }
+    const title = getRecordTitle(other.row, other.collection);
     shownMatches.push({
       ...base,
       id: match.other.record_id,
       slug: String(other.row.slug || match.other.record_id),
-      name: getRecordTitle(other.row, other.collection),
+      // Some collections title a record by a year or a number (a voyage's
+      // "1791.0"); the person who matched says more.
+      name: /\p{L}{2}/u.test(title) ? title : match.other.name,
       label: relationshipLabel(match.relationship, match.self, match.other),
       reasons: match.reasons,
     });
