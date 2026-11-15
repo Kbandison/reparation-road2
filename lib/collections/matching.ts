@@ -1,136 +1,16 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { Collection, CollectionRecord } from '@/lib/types';
+import type { Collection } from '@/lib/types';
 import { getRecordTitle } from '@/lib/collections/helpers';
 import { getColumnTypes } from '@/lib/import/table-schema';
 
-// Reuse nameFields from helpers.ts concept
-const NAME_FIELDS = [
-  'name', 'soldier_name', 'head_of_family', 'principal_name', 'full_name',
-  'person_name', 'child', 'recipient_name', 'enslaver', 'enslaved_person',
-  'by_whom_enslaved', 'enslaver_family', 'to_whom_sold',
-];
-
-const LOCATION_FIELDS = [
-  'county', 'state', 'city', 'location', 'parish', 'district', 'region',
-  'residence', 'place', 'place_of_birth', 'birth_place', 'port',
-];
-
-const DATE_FIELDS = [
-  'year', 'date', 'enlistment_date', 'date_of_sale', 'date_of_record',
-];
+// The text search the family tree's archive suggestions used before the people
+// index (lib/people-index), and still fall back to until that index is built.
+// Related Records no longer use it.
 
 export interface MatchValues {
   nameTokens: string[];
   locations: string[];
   dates: string[];
-}
-
-export interface MatchingConfig {
-  maxCandidateCollections: number;
-  maxResultsPerCollection: number;
-  maxTotalAlgorithmic: number;
-}
-
-export function getDefaultConfig(): MatchingConfig {
-  return {
-    maxCandidateCollections: 5,
-    maxResultsPerCollection: 3,
-    maxTotalAlgorithmic: 5,
-  };
-}
-
-// Common name suffixes/prefixes that aren't useful for matching on their own.
-// "Sr/Jr/II/III" tend to dilute results when used as standalone tokens.
-const NAME_STOP_TOKENS = new Set(['jr', 'sr', 'i', 'ii', 'iii', 'iv', 'v', 'mr', 'mrs', 'ms', 'dr', 'esqr', 'esq']);
-
-function tokenizeName(s: string): string[] {
-  return s
-    .trim()
-    // Split on whitespace and common punctuation so "Smith, John P." -> ["Smith", "John", "P"].
-    .split(/[\s,.;()/\\-]+/)
-    .map((t) => t.replace(/[^\p{L}\p{N}'-]/gu, ''))
-    .filter((t) => t.length > 1 && !NAME_STOP_TOKENS.has(t.toLowerCase()));
-}
-
-export function extractMatchValues(
-  record: CollectionRecord,
-  collection: Collection
-): MatchValues {
-  const nameTokens: string[] = [];
-  const locations: string[] = [];
-  const dates: string[] = [];
-
-  // Extract name tokens from every known name field; previously this was capped
-  // and tokens shorter than 3 chars were dropped, which silently hid valid
-  // surnames (e.g. "Wu", "Ng") and trimmed multi-part names down to first names.
-  for (const field of NAME_FIELDS) {
-    const val = record[field];
-    if (val && typeof val === 'string' && val.trim()) {
-      nameTokens.push(...tokenizeName(val));
-    }
-  }
-
-  // Also check display columns for names if we still have nothing.
-  if (nameTokens.length === 0 && collection.display_columns?.length) {
-    const val = record[collection.display_columns[0]];
-    if (val && typeof val === 'string' && val.trim()) {
-      nameTokens.push(...tokenizeName(val));
-    }
-  }
-
-  // Extract locations
-  for (const field of LOCATION_FIELDS) {
-    const val = record[field];
-    if (val && typeof val === 'string' && val.trim()) {
-      locations.push(val.trim());
-    }
-  }
-
-  // Extract dates
-  for (const field of DATE_FIELDS) {
-    const val = record[field];
-    if (val !== null && val !== undefined && String(val).trim()) {
-      dates.push(String(val).trim());
-    }
-  }
-
-  return {
-    nameTokens: [...new Set(nameTokens.map((t) => t.toLowerCase()))],
-    locations: [...new Set(locations)].slice(0, 3),
-    dates: [...new Set(dates)].slice(0, 2),
-  };
-}
-
-export async function findCandidateCollections(
-  supabase: SupabaseClient,
-  sourceCollection: Collection,
-  config: MatchingConfig
-): Promise<Collection[]> {
-  // Find published collections sharing category, era, or region — exclude source
-  const { data, error } = await supabase
-    .from('collections')
-    .select('*')
-    .eq('is_published', true)
-    .neq('slug', sourceCollection.slug)
-    .not('table_name', 'is', null);
-
-  if (error || !data) return [];
-
-  const candidates = (data as Collection[])
-    .map((c) => {
-      let score = 0;
-      if (c.category === sourceCollection.category) score += 3;
-      if (c.era && c.era === sourceCollection.era) score += 2;
-      if (c.region && c.region === sourceCollection.region) score += 2;
-      // Prefer collections with search columns
-      if (c.search_columns?.length > 0) score += 1;
-      return { collection: c, score };
-    })
-    .filter((c) => c.score > 0)
-    .sort((a, b) => b.score - a.score)
-    .slice(0, config.maxCandidateCollections);
-
-  return candidates.map((c) => c.collection);
 }
 
 export interface ScoredResult {

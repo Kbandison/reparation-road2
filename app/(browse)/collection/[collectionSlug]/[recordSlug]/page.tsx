@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
 import { createClient } from '@/lib/supabase/server';
-import { getCollectionBySlug, getRecordBySlug, getRelatedRecords } from '@/lib/collections/queries';
+import { getCollectionBySlug, getRecordBySlug } from '@/lib/collections/queries';
 import { checkCollectionAccess } from '@/lib/collections/access';
 import { getRecordTitle } from '@/lib/collections/helpers';
 import { scanState, sourceImageLink } from '@/lib/collections/blur';
@@ -57,10 +57,6 @@ export default async function RecordDetailPage({ params }: Props) {
 
   const recordTitle = getRecordTitle(record, collection.display_columns);
 
-  const relatedRecords = collection.table_name
-    ? await getRelatedRecords(supabase, record.id, collection.table_name)
-    : [];
-
   const imagePath = (record.image_url as string) || (record.image_path as string);
   const scan = scanState(collection, imagePath);
 
@@ -114,7 +110,7 @@ export default async function RecordDetailPage({ params }: Props) {
 
         {/* Sidebar */}
         <div className="space-y-8">
-          <RelatedRecords records={relatedRecords} currentRecordId={record.id} />
+          {collection.table_name && <RelatedRecords recordId={record.id} collectionSlug={collectionSlug} />}
           <div className="bg-brand-card border border-brand-gold/[0.08] rounded-2xl overflow-hidden">
             <RecordCitation collection={collection} record={record} />
           </div>

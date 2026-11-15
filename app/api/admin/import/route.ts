@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { after, NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { SYSTEM_COLUMNS, findConflicts, prepareRows, toTableName } from '@/lib/import/records';
@@ -11,6 +11,7 @@ import { generateDescriptions } from '@/lib/ai/descriptions';
 import { suggestMapping } from '@/lib/ai/mapping';
 import { AiError } from '@/lib/ai/client';
 import { BLURRED_BUCKET, RESTRICTED_BUCKET, safeExternalUrl } from '@/lib/collections/blur';
+import { INDEXABLE_COLUMNS, reindexCollection, syncQuietly, type IndexableCollection } from '@/lib/people-index/sync';
 
 // Table and column names are interpolated into SQL and select strings.
 const SAFE_IDENTIFIER = /^[a-z0-9_]+$/i;
@@ -479,6 +480,19 @@ export async function POST(request: NextRequest) {
       .update({ is_published: true, ...(recordCount !== null && { record_count: recordCount }) })
       .eq('id', collection.id);
     if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+
+    // Publishing ends an import: read the collection's records into the people
+    // index so Related Records and family-tree suggestions can find them.
+    after(() =>
+      syncQuietly(`index ${slug}`, async () => {
+        const { data: indexable } = await supabase
+          .from('collections')
+          .select(INDEXABLE_COLUMNS)
+          .eq('id', collection.id)
+          .maybeSingle();
+        if (indexable) await reindexCollection(supabase, indexable as IndexableCollection);
+      }),
+    );
     return NextResponse.json({ success: true, recordCount });
   }
 

@@ -89,6 +89,19 @@ The contact form, booking and newsletter signup are public, so each one is guard
 
 Bookings are created only through `/api/bookings` (see `bookings_lockdown.sql`), never straight from the browser. Anything a visitor types is escaped with `lib/html.ts` before it goes into an email.
 
+## Related Records and the people index
+
+Related Records link a record to others that name the same people. They are found through a **people index** (`archive_people`): one row for every person named in any record, with their first name and surname, their role on the record (the person it's about, enslaved, enslaver, buyer, relative, household member), and the record's place and year. Code is in `lib/people-index/`.
+
+- **How a match is scored** (`score.ts`, `match.ts`): the name has to match (exact, nickname, spelling variant or sound-alike, using the same rules as the family tree). Rare surnames add points, common ones lose them. A shared county, place or state adds points and different states lose them. Years have to fit one lifetime. A second person named in both records (an enslaved person's first name alongside the same enslaver) adds more, which is how people recorded by first name only get linked.
+- **Tiers:** Strong and Likely are shown to everyone; Possible is shown to admins only. Without a place in common a name alone stays at Possible, unless the surname is rare.
+- **Where matches live:** `record_matches` holds each pair once. A record is matched the first time it's opened; **Admin → Related Records → Index → Find matches** does a whole collection ahead of time.
+- **Review** (Admin → Related Records → Review matches): two records side by side, **Confirm** or **Not a match**. Confirmed links show as "Verified"; rejected ones never show again. Signed-in visitors can report a match with "Not a match?", which moves it to the top of the queue.
+- **Keeping the index current:** publishing an import indexes the collection; adding, editing or deleting a record updates its rows. The Index tab shows records against indexed records per collection and can rebuild any of them.
+- **Checking the matcher:** the Index tab's "Run check" tries every hand-made link from both of its records and reports how many the matcher finds. Run it after changing the numbers in `score.ts`, and bump `RULES_VERSION` there so stored matches are recomputed.
+- **Members-only collections:** a match in a collection the viewer can't open shows as a locked card with the collection's name only.
+- **Setup:** run `related_records_people_index.sql` once, then **Build index** on the Index tab. Until then the site shows hand-made links only. The family tree's archive suggestions use the index too once it's built.
+
 ## Family tree name matching
 
 Old records spell one person several ways, so the tree search, the "Save to family tree" picker and archive suggestions all allow for variants (`lib/names/`):

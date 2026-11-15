@@ -504,7 +504,6 @@ export function RecordModal({
           {activeCollection.table_name && (
             <ModalRelatedRecords
               recordId={activeRecord.id}
-              tableName={activeCollection.table_name}
               collectionSlug={activeCollection.slug}
               onNavigate={handleNavigateToRecord}
             />

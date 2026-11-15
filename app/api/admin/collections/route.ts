@@ -97,6 +97,13 @@ export async function DELETE(request: NextRequest) {
     if (error) return NextResponse.json({ error: error.message }, { status: 400 });
   }
 
+  // The people index goes with its collection (a foreign key removes it);
+  // stored matches name collections by id only, so clear them here.
+  for (const id of targetIds) {
+    await supabase.from('record_matches').delete().eq('a_collection_id', id);
+    await supabase.from('record_matches').delete().eq('b_collection_id', id);
+  }
+
   // Optionally drop data tables that are now fully unused.
   const droppedTables: string[] = [];
   const keptTables: string[] = [];

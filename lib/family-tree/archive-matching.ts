@@ -5,6 +5,13 @@ import {
   type MatchValues,
 } from '@/lib/collections/matching';
 import { mapWithConcurrency } from '@/lib/async';
+import { getRecordTitle } from '@/lib/collections/helpers';
+import { findMatches } from '@/lib/people-index/match';
+import { keysFor } from '@/lib/people-index/names';
+import { parsePlace, localityKey, yearIn } from '@/lib/people-index/places';
+import { resolveRecords } from '@/lib/people-index/related';
+import { indexReady, peopleLookup } from '@/lib/people-index/store';
+import type { IndexedPerson, PersonRole } from '@/lib/people-index/types';
 import {
   mergeScoredResults,
   searchVariantCollection,
@@ -35,21 +42,107 @@ interface FindOptions {
   limit?: number;
 }
 
+type TreePerson = Pick<
+  TreeIndividual,
+  'given_name' | 'surname' | 'birth_place' | 'death_place' | 'birth_date' | 'death_date'
+>;
+
+// How a record that names the person in another role is described to them.
+const ROLE_NOTE: Partial<Record<PersonRole, string>> = {
+  enslaver: 'Named as an enslaver',
+  buyer: 'Named as a buyer',
+  relative: 'Named as a relative',
+  household: 'Named in a household',
+  associate: 'Named on the record',
+};
+
+// A record dated this far outside someone's life isn't about them.
+const LIFETIME_MARGIN = 5;
+const LONGEST_LIFE = 100;
+
+/**
+ * Archive records that may be about a family-tree person, through the people
+ * index (lib/people-index): every collection, spelling variants and nicknames
+ * included, scored on the name, how rare it is, and place.
+ */
+async function findInIndex(supabase: SupabaseClient, person: TreePerson, limit: number): Promise<ArchiveMatch[]> {
+  const givenWord = (person.given_name ?? '').trim().split(/\s+/)[0] || null;
+  const surname = (person.surname ?? '').trim() || null;
+  const keys = keysFor(givenWord, surname);
+  // The index is searched by surname; a first name alone matches thousands.
+  if (!keys.surname_key) return [];
+
+  const place = person.birth_place?.trim() || person.death_place?.trim() || '';
+  const subject: IndexedPerson = {
+    collection_id: '',
+    table_name: '',
+    record_id: '',
+    person_no: 0,
+    role: 'principal',
+    source_column: '',
+    full_name: [person.given_name, person.surname].filter(Boolean).join(' ').trim(),
+    given: givenWord,
+    surname,
+    ...keys,
+    ...parsePlace(place),
+    locality: place ? localityKey(place) : null,
+    // Records are checked against the whole lifetime below, not one year.
+    year: null,
+  };
+
+  const born = yearIn(person.birth_date);
+  const died = yearIn(person.death_date);
+  const earliest = born ?? (died ? died - LONGEST_LIFE : null);
+  const latest = died ?? (born ? born + LONGEST_LIFE : null);
+
+  const matches = (await findMatches(peopleLookup(supabase), [subject], { limit: limit * 3 })).filter((m) => {
+    const year = m.other.year;
+    if (!year || earliest === null || latest === null) return true;
+    return year >= earliest - LIFETIME_MARGIN && year <= latest + LIFETIME_MARGIN;
+  });
+
+  const { data: collections } = await supabase
+    .from('collections')
+    .select('*')
+    .eq('is_published', true)
+    .not('table_name', 'is', null);
+  const find = await resolveRecords(supabase, matches.map((m) => m.other), (collections ?? []) as Collection[]);
+
+  const results: ArchiveMatch[] = [];
+  for (const m of matches) {
+    const record = find(m.other);
+    if (!record) continue;
+    const slug = String(record.row.slug || m.other.record_id);
+    const note = m.relationship === 'family' ? 'Possible family' : ROLE_NOTE[m.other.role];
+    const dated = m.other.year && earliest !== null ? [`Dated ${m.other.year}`] : [];
+    results.push({
+      id: m.other.record_id,
+      slug,
+      title: getRecordTitle(record.row, record.collection),
+      collectionSlug: record.collection.slug,
+      collectionName: record.collection.name,
+      matchReasons: [...(note ? [note] : []), ...m.reasons, ...dated],
+      score: m.score,
+      detailUrl: `/collection/${record.collection.slug}?record=${encodeURIComponent(slug)}`,
+    });
+    if (results.length >= limit) break;
+  }
+  return results;
+}
+
 /**
  * Find archive records that plausibly refer to the same person as a tree
- * individual. Reuses the scored cross-collection search engine from
- * lib/collections/matching.ts, scoped across every published collection, and
- * adds spelling variants and nicknames (./variant-matching.ts).
+ * individual. Uses the people index once it has been built; until then, the
+ * text search across collections that came before it.
  */
 export async function findArchiveMatches(
   supabase: SupabaseClient,
-  person: Pick<
-    TreeIndividual,
-    'given_name' | 'surname' | 'birth_place' | 'death_place' | 'birth_date' | 'death_date'
-  >,
+  person: TreePerson,
   opts: FindOptions = {}
 ): Promise<ArchiveMatch[]> {
   const { maxCollections = 30, perCollection = 3, limit = 12 } = opts;
+
+  if (await indexReady(supabase)) return findInIndex(supabase, person, limit);
 
   const nameTokens = tokenizeName(person.given_name, person.surname);
   // Without at least one usable name token there is nothing to match on.

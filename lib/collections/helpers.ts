@@ -61,7 +61,7 @@ export function buildImageUrl(
 
 // Common per-record name fields, in priority order. The first one with a
 // non-empty string value wins. Tuned for the genealogy/archival domain.
-const NAME_FIELDS = [
+export const NAME_FIELDS = [
   'name',
   'full_name',
   'soldier_name',

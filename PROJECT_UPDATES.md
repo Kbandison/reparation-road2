@@ -2,6 +2,28 @@
 
 Newest first. Each entry records when it happened (UTC), what changed, and what comes next.
 
+## 2026-11-15T18:37Z: Related Records rebuilt on a people index
+
+Tested against the eight links made by hand, checked from both records, the old matcher found 0 of 16. It searched 5 of the 52 collections, picked by category tags, and counted one shared word as a match ("Ceaser (Negro)" matched "Mary (a free negro)"). The new matcher finds 16 of 16, and the family tree's suggestions, which had the same gap, now find both records for all 7 of those people (was 0 of 7).
+
+**Minor updates**
+- New people index (`lib/people-index/`, table `archive_people`): every person a record names, with role, split name, sound-alike code, place and year. Built from column names, so new imports are covered. On the live data it reads about 240,000 people from 125,000 records.
+- Matching (`match.ts`, `score.ts`) looks people up by name across every collection and scores on the name, how rare it is, place, years, and a second person named in both records. Tiers: Strong and Likely are public, Possible is admin-only.
+- Matches are stored (`record_matches`), worked out the first time a record is opened. Each shows its reasons, e.g. "Same name · Uncommon surname · Same state (Maine)".
+- **Admin → Related Records** now has three tabs: **Review matches** (side-by-side Confirm / Not a match, with a filter for member reports), **Hand-made links** (the existing tool), and **Index** (build or rebuild, fill the queue per collection, and a check of the matcher against hand-made links).
+- Signed-in visitors get a "Not a match?" link on each match (`/api/related-records/flag`, rate-limited).
+- The record page shows matches too; it used to show hand-made links only.
+- Fixed: six hand-made links opened "page not found" because they stored collection names from before the reorganisation. A link's collection is now read from its table, so a rename can't break one again.
+- Fixed: the Related Records endpoint named records in members-only collections to anyone. Those now show as a locked card with the collection name only.
+- Fixed: the endpoint read any table named in the request. The table now comes from the collection.
+- Imports (on publish) and record edits and deletes update the index. Removed the old matcher's unused code from `lib/collections/matching.ts`; the family tree keeps its text search only until the index is built.
+
+**Next actions**
+- Kevin: run `related_records_people_index.sql`, then build the index (Admin → Related Records → Index, or from the terminal).
+- After that: confirm matches save and reload as expected on the live tables, then run "Find matches" on the smaller collections to fill the review queue.
+- Later: an AI second pass over the Possible tier, labelled as AI. Remove the family tree's text-search fallback once the index is live.
+- `app_settings.related_records_config` isn't read by anything on `main` and can be deleted.
+
 ## 2026-11-08T20:44Z: Lighter blur, and a notice before leaving for the source
 
 The client asked for the blur to be "almost legible, but not", enough to make people click through, and for a notice before the link takes them away.
