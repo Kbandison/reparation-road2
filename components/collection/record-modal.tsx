@@ -3,7 +3,8 @@
 import { useEffect, useCallback, useState, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import Image from 'next/image';
-import { X, ChevronLeft, ChevronRight, ArrowLeft, Loader2, ZoomIn, ExternalLink } from 'lucide-react';
+import Link from 'next/link';
+import { X, ChevronLeft, ChevronRight, ArrowLeft, Loader2, Sparkles, ZoomIn, ExternalLink } from 'lucide-react';
 import type { Collection, CollectionRecord } from '@/lib/types';
 import { buildImageUrl, isPdfPath } from '@/lib/collections/helpers';
 import { snakeCaseToTitleCase, formatFieldValue } from '@/lib/utils/format';
@@ -14,11 +15,16 @@ import { canUseFamilyTree } from '@/lib/family-tree/access';
 import { useTreeSaves } from '@/lib/hooks/use-tree-saves';
 import { ModalRelatedRecords } from '@/components/collection/modal-related-records';
 import { RecordCitation } from '@/components/collection/record-citation';
+import { RecordTimeTracker } from '@/components/research/record-time-tracker';
+import { ResearchCommunity } from '@/components/research/research-community';
+import { SearchElsewhere } from '@/components/research/search-elsewhere';
+import { explainRecordHref } from '@/lib/research/explain';
 import { ZoomableImage } from '@/components/collection/zoomable-image';
 import { ScanTranscript } from '@/components/collection/scan-transcript';
 import { SourceImageLink, SourceLink } from '@/components/collection/source-image-link';
 import { PendingScan } from '@/components/collection/pending-scan';
 import { scanState, sourceImageLink } from '@/lib/collections/blur';
+import { getRecordTitle } from '@/lib/collections/helpers';
 
 interface RecordModalProps {
   collection: Collection;
@@ -352,6 +358,16 @@ export function RecordModal({
                 onChanged={treeSaves.refresh}
               />
             )}
+            {profile && (
+              <Link
+                href={explainRecordHref(activeCollection, activeRecord)}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-brand-gold bg-brand-gold/10 hover:bg-brand-gold/20 transition-colors"
+              >
+                <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+                <span className="hidden sm:inline">Explain this record</span>
+                <span className="sm:hidden">Explain</span>
+              </Link>
+            )}
             <BookmarkButton
               collectionSlug={activeCollection.slug}
               recordId={activeRecord.slug || activeRecord.id}
@@ -499,8 +515,10 @@ export function RecordModal({
 
         </div>
 
-        {/* Related Records + Citation — sticky footer, full modal width */}
-        <div className="flex-shrink-0">
+        {/* Related Records, other researchers, outside searches and the citation:
+            a footer the full width of the pop-up. Each row opens in place, so
+            the footer scrolls when they're open at once. */}
+        <div className="flex-shrink-0 max-h-[55vh] overflow-y-auto">
           {activeCollection.table_name && (
             <ModalRelatedRecords
               recordId={activeRecord.id}
@@ -508,8 +526,19 @@ export function RecordModal({
               onNavigate={handleNavigateToRecord}
             />
           )}
+          <ResearchCommunity
+            target={{
+              kind: 'record',
+              collectionSlug: activeCollection.slug,
+              recordSlug: String(activeRecord.slug || activeRecord.id),
+              recordId: String(activeRecord.id),
+              title: getRecordTitle(activeRecord, activeCollection),
+            }}
+          />
+          <SearchElsewhere collection={activeCollection} record={activeRecord} />
           <RecordCitation collection={activeCollection} record={activeRecord} />
         </div>
+        <RecordTimeTracker slug={String(activeRecord.slug || activeRecord.id)} collectionSlug={activeCollection.slug} />
       </div>
     </div>
   );

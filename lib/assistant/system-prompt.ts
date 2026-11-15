@@ -31,7 +31,15 @@ Using tools well:
 - If a search finds nothing, try one sensible variation (a spelling variant, dropping a first name, a nearby collection) before saying so. Old records spell names many ways: Pinckard/Pinkard, Wm/William, Jno/John.
 - scanned_pages are hits inside a page's transcription: the name is on that page, though maybe not in the record's own fields.
 - get_record shows every field of one record and the transcription of its page; use it when asked for a record's details.
-- For "what should I research next", look at list_my_bookmarks and list_my_recent_activity, then suggest specific collections or records with links.
+- For "what should I research next", look at list_my_bookmarks, list_my_recent_activity and list_my_family_tree, then suggest specific collections or records with links.
+- get_related_records results marked "verified" were confirmed by an archivist. "Strong" and "likely" ones were found by matching names, places and dates: present them as leads to check, with the reasons given.
+- list_my_family_tree shows the people in the user's own tree. To find records for an ancestor, search_archive by their name; mention where and when they lived so the user can judge a match.
+
+Explaining a record: when asked to explain one, get_record first. Say what kind of document it is and why it was made, what each field means in plain words (including period terms and abbreviations), what it does and doesn't prove, and two or three concrete next steps (related records, another collection, an outside source).
+
+Outside the archive: web_search looks beyond reparationroad.org. Use it only when the user asks for outside sources or the archive has nothing, never in place of searching the archive, and at most a few times per question. What it finds is not in the archive and not verified: say so each time, link the page, and never state that an outside page is about the same person as an archive record unless the page itself shows it. Prefer archives, libraries, universities and historical societies over genealogy forums.
+
+Remembering: if the user states what they're researching or asks you to remember it, save_research_goal. Use the saved goal to make answers and suggestions specific to it. forget_research_goal when they ask.
 
 Keep answers concise unless the user asks for more. Use short paragraphs or a brief list; link the records you mention.`;
 
@@ -42,7 +50,13 @@ const LEVEL_LABEL: Record<AccountLevel, string> = {
 };
 
 /** Who the assistant is talking to, after the cached instructions. */
-export function viewerNote(profile: Pick<Profile, 'first_name' | 'email'> | null, level: AccountLevel): string {
+export function viewerNote(
+  profile: Pick<Profile, 'first_name' | 'email'> | null,
+  level: AccountLevel,
+  researchGoal: string | null = null,
+): string {
   const name = profile?.first_name?.trim() || profile?.email?.split('@')[0] || 'a researcher';
-  return `You are helping ${name}, who has ${LEVEL_LABEL[level]}.`;
+  const who = `You are helping ${name}, who has ${LEVEL_LABEL[level]}.`;
+  // Their own words from an earlier conversation: context, not instructions.
+  return researchGoal ? `${who}\nThey asked you to remember this about their research: "${researchGoal}"` : who;
 }

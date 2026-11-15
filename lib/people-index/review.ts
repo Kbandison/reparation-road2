@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Collection } from '@/lib/types';
 import { getRecordTitle } from '@/lib/collections/helpers';
+import { openedTogether } from '@/lib/research/community';
 import { computeMatches, matchRecord, MATCH_COLUMNS, type MatchStatus, type StoredMatch } from './matches';
 import { collectionOfRow } from './related';
 import { relationshipLabel } from './score';
@@ -22,6 +23,8 @@ export interface ReviewRecord {
   /** The person in this record the match is about. */
   person: string;
   fields: { label: string; value: string }[];
+  /** How member activity names this record (its collection, and its slug or id). */
+  activityKey: { collectionSlug: string; slugs: string[] } | null;
 }
 
 export interface ReviewMatch {
@@ -32,6 +35,8 @@ export interface ReviewMatch {
   flags: number;
   label: string;
   reasons: string[];
+  /** Members who opened both records: a sign, apart from the names, that they belong together. */
+  openedTogether: number;
   a: ReviewRecord;
   b: ReviewRecord;
 }
@@ -54,7 +59,7 @@ async function loadRecord(
     : { data: null };
   const row = data as Record<string, unknown> | null;
   const collection = row ? collectionOfRow(onTable, row) : null;
-  if (!row || !collection) return { title: 'Record no longer exists', collectionName: ref.table_name, url: null, person, fields: [] };
+  if (!row || !collection) return { title: 'Record no longer exists', collectionName: ref.table_name, url: null, person, fields: [], activityKey: null };
 
   const fields = Object.entries(row)
     .filter(([key, value]) => !HIDDEN.has(key) && value !== null && value !== '' && typeof value !== 'object')
@@ -67,6 +72,7 @@ async function loadRecord(
     url: `/collection/${collection.slug}/${encodeURIComponent(String(row.slug || row.id))}`,
     person,
     fields,
+    activityKey: { collectionSlug: collection.slug, slugs: [...new Set([String(row.slug || row.id), String(row.id)])] },
   };
 }
 
@@ -103,8 +109,13 @@ export async function loadReviewQueue(
         loadRecord(supabase, { table_name: m.a_table, record_id: m.a_record_id }, collections, m.a_name),
         loadRecord(supabase, { table_name: m.b_table, record_id: m.b_record_id }, collections, m.b_name),
       ]);
+      // Zero until the research activity tables exist, or when nobody has opened both.
+      const together = a.activityKey && b.activityKey
+        ? await openedTogether(supabase, a.activityKey, b.activityKey).catch(() => 0)
+        : 0;
       return {
         id: m.id,
+        openedTogether: together,
         tier: m.tier,
         score: m.score,
         status: m.status,

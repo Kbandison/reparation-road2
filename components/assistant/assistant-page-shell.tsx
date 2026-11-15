@@ -27,6 +27,8 @@ interface AssistantPageShellProps {
   activeTitle: string;
   activeExists: boolean;
   initialMessages: ChatMessage[];
+  /** A question to start the box with, for the member to send or change. */
+  draft?: string;
 }
 
 async function renameThread(threadId: string, title: string): Promise<boolean> {
@@ -282,6 +284,7 @@ export function AssistantPageShell({
   activeTitle,
   activeExists,
   initialMessages,
+  draft,
 }: AssistantPageShellProps) {
   const router = useRouter();
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -430,6 +433,7 @@ export function AssistantPageShell({
             key={activeThreadId}
             threadId={activeThreadId}
             initialMessages={initialMessages}
+            draft={draft}
             onFinish={() => router.refresh()}
           />
         </div>

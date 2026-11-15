@@ -7,6 +7,7 @@ import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { ReactionBar } from '@/components/forum/reaction-bar';
 import { ReplyEditor } from '@/components/forum/reply-editor';
 import { PostMedia, AttachedRecordCard, SharedThreadCard } from '@/components/forum/post-media';
+import { ResearchCommunity } from '@/components/research/research-community';
 import { PostActionBar } from '@/components/forum/post-action-bar';
 import { FollowButton } from '@/components/forum/follow-button';
 import { MessageSquare, Search, HelpCircle } from 'lucide-react';
@@ -209,6 +210,19 @@ export async function ThreadView({ slug, inModal = false }: { slug: string; inMo
         {thread.attached_record && (
           <div className="mt-4">
             <AttachedRecordCard record={thread.attached_record} />
+            {/* Who else has been researching the record this thread is about. */}
+            <div className="mt-2">
+              <ResearchCommunity
+                variant="card"
+                target={{
+                  kind: 'record',
+                  collectionSlug: thread.attached_record.collection_slug,
+                  recordSlug: thread.attached_record.record_id,
+                  recordId: thread.attached_record.record_id,
+                  title: thread.attached_record.title,
+                }}
+              />
+            </div>
           </div>
         )}
 

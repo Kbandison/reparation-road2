@@ -318,14 +318,107 @@ const TOOLS = [
       return { results: data ?? [] };
     },
   }),
+
+  defineTool({
+    name: 'list_my_family_tree',
+    description:
+      "People in this user's family tree: names, birth and death years and places, and whether an archive record is already linked. Use it to suggest archive records for their ancestors (search_archive by each name) or when they ask about their tree. Pass person_id to also get the archive records the site has already suggested for that person.",
+    schema: z.object({
+      name: z.string().optional().describe('Only people whose first name or surname contains this'),
+      person_id: z.string().optional().describe('One person\'s id, to include their suggested archive records'),
+      limit: z.number().int().min(1).max(80).optional(),
+    }),
+    async run({ name, person_id, limit }, ctx) {
+      let query = ctx.userClient
+        .from('tree_individuals')
+        .select('id, given_name, surname, birth_date, birth_place, death_date, death_place, is_living, archive_collection_slug, archive_record_id, archive_record_title')
+        .eq('user_id', ctx.userId)
+        .order('surname')
+        .limit(limit ?? 40);
+      if (person_id && UUID.test(person_id)) query = query.eq('id', person_id);
+      else if (name?.trim()) {
+        const like = `%${name.trim().replace(/[%,()]/g, ' ')}%`;
+        query = query.or(`given_name.ilike.${like},surname.ilike.${like}`);
+      }
+      const { data, error } = await query;
+      if (error) return { people: [], unavailable: true };
+      if (!data?.length) return { people: [], note: name || person_id ? 'No one in their tree matches.' : 'This user has no family tree yet. They can start one under Family Tree.' };
+
+      const out: Record<string, unknown> = {
+        people: data.map((p) => ({
+          id: p.id,
+          name: [p.given_name, p.surname].filter(Boolean).join(' ') || 'Unnamed',
+          born: [p.birth_date, p.birth_place].filter(Boolean).join(', ') || null,
+          died: [p.death_date, p.death_place].filter(Boolean).join(', ') || null,
+          living: p.is_living === true,
+          linked_record: p.archive_collection_slug && p.archive_record_id
+            ? { title: p.archive_record_title, detail_url: recordUrl(String(p.archive_collection_slug), String(p.archive_record_id)) }
+            : null,
+        })),
+      };
+      if (person_id && UUID.test(person_id)) {
+        const { data: matches } = await ctx.userClient
+          .from('tree_individual_matches')
+          .select('title, collection_name, match_reasons, detail_url, status, score')
+          .eq('individual_id', person_id)
+          .neq('status', 'dismissed')
+          .order('score', { ascending: false })
+          .limit(12);
+        out.suggested_records = (matches ?? []).map((m) => ({
+          title: m.title,
+          collection_name: m.collection_name,
+          why: Array.isArray(m.match_reasons) ? m.match_reasons.join(' · ') : null,
+          status: m.status === 'linked' ? 'confirmed by the user' : 'suggested, not confirmed',
+          detail_url: m.detail_url,
+        }));
+      }
+      return out;
+    },
+  }),
+
+  defineTool({
+    name: 'save_research_goal',
+    description:
+      "Remember what this user is researching, so later conversations start from it (it is shown to you at the start of each one). Call it when they state a goal, a family or a place they're tracing, or ask you to remember it. Write one or two plain sentences that replace the previous note. Tell them you've saved it and that they can ask you to forget it.",
+    schema: z.object({ goal: z.string().min(3).max(1000).describe('The whole note, e.g. "Tracing the Perryman family in the Creek Nation and Georgia, 1800-1840. Looking for Sandy Perryman\'s parents."') }),
+    async run({ goal }, ctx) {
+      const { error } = await ctx.userClient
+        .from('assistant_memory')
+        .upsert({ user_id: ctx.userId, research_goal: goal.trim(), updated_at: new Date().toISOString() });
+      if (error) return { error: "Couldn't save that right now." };
+      return { saved: true };
+    },
+  }),
+
+  defineTool({
+    name: 'forget_research_goal',
+    description: 'Delete the remembered research goal when the user asks you to forget it.',
+    schema: z.object({}),
+    async run(_input, ctx) {
+      const { error } = await ctx.userClient.from('assistant_memory').delete().eq('user_id', ctx.userId);
+      if (error) return { error: "Couldn't delete that right now." };
+      return { forgotten: true };
+    },
+  }),
 ];
 
 /** The tool definitions as the Messages API takes them. */
-export const ASSISTANT_TOOLS: Anthropic.Tool[] = TOOLS.map((t) => {
+const ARCHIVE_TOOLS: Anthropic.Tool[] = TOOLS.map((t) => {
   const schema = z.toJSONSchema(t.schema) as Record<string, unknown>;
   delete schema.$schema;
   return { name: t.name, description: t.description, input_schema: schema as Anthropic.Tool.InputSchema };
 });
+
+export const WEB_SEARCH = 'web_search';
+
+/**
+ * Claude's own web search, run on Anthropic's side (there is nothing to
+ * execute here). A few searches per question at most: each one is billed
+ * (WEB_SEARCH_PRICE) on top of the tokens it adds.
+ */
+const WEB_SEARCH_TOOL: Anthropic.WebSearchTool20260209 = { type: 'web_search_20260209', name: WEB_SEARCH, max_uses: 3 };
+
+export const ASSISTANT_TOOLS: Anthropic.ToolUnion[] = [...ARCHIVE_TOOLS, WEB_SEARCH_TOOL];
 
 /** Runs one tool call. Bad input or a failure comes back as an error result for Claude, never a thrown error. */
 export async function runAssistantTool(

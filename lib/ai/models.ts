@@ -38,6 +38,9 @@ const PRICES: Record<string, ModelPrice> = {
 /** The Batch API halves every token price, cache reads and writes included. */
 const BATCH_DISCOUNT = 0.5;
 
+/** One web search by the assistant: $10 per 1,000 (platform.claude.com pricing, checked 2026-11-15). */
+export const WEB_SEARCH_PRICE = 0.01;
+
 /** Token counts as the Messages API reports them (`response.usage`). */
 export interface TokenUsage {
   input_tokens: number;

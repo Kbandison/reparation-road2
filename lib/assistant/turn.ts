@@ -7,7 +7,7 @@ import { failUsage, finishUsage } from '@/lib/ai/usage';
 import type { Profile } from '@/lib/types';
 import { closeTurn, plainText } from './history';
 import { ASSISTANT_INSTRUCTIONS, viewerNote } from './system-prompt';
-import { ASSISTANT_TOOLS, collectionsLoader, runAssistantTool } from './tools';
+import { ASSISTANT_TOOLS, WEB_SEARCH, collectionsLoader, runAssistantTool } from './tools';
 import type { AllowanceView, ChatEvent, ChatPart, StoredParts } from './types';
 
 // Server-only: one assistant answer, from the question to the saved reply.
@@ -58,16 +58,20 @@ export async function runAssistantTurn({
   send,
 }: TurnInput): Promise<void> {
   const { usageId } = reservation;
+  // What they asked to be remembered (save_research_goal). Missing before
+  // research_community_migration.sql has run, which reads as "nothing saved".
+  const { data: memory } = await userClient.from('assistant_memory').select('research_goal').eq('user_id', userId).maybeSingle();
   const system: Anthropic.TextBlockParam[] = [
     // Cached: the same for every user and turn.
     { type: 'text', text: ASSISTANT_INSTRUCTIONS, cache_control: { type: 'ephemeral' } },
-    { type: 'text', text: viewerNote(profile, level) },
+    { type: 'text', text: viewerNote(profile, level, memory?.research_goal ?? null) },
   ];
   const messages: Anthropic.MessageParam[] = [...history, { role: 'user', content: text }];
   let turn: Anthropic.MessageParam[] = [];
   const ui: ChatPart[] = [];
   let usage: TokenUsage = EMPTY_USAGE;
   let steps = 0;
+  let webSearches = 0;
   const ctx = {
     admin,
     userClient,
@@ -111,9 +115,27 @@ export async function runAssistantTurn({
 
       const message = await call.finalMessage();
       usage = addUsage(usage, message.usage);
+      webSearches += message.usage.server_tool_use?.web_search_requests ?? 0;
       const said: Anthropic.MessageParam = { role: 'assistant', content: message.content };
       messages.push(said);
       turn.push(said);
+
+      // Web searches ran on Anthropic's side during the call; show each one
+      // with the pages it found, like the archive tools.
+      for (const block of message.content) {
+        if (block.type !== 'server_tool_use' || block.name !== WEB_SEARCH) continue;
+        const result = message.content.find(
+          (b): b is Anthropic.WebSearchToolResultBlock => b.type === 'web_search_tool_result' && b.tool_use_id === block.id,
+        );
+        // A list is results; anything else is an error object.
+        const found = result && Array.isArray(result.content) ? result.content : null;
+        const output = found
+          ? { results: found.map((r) => ({ title: r.title, url: r.url })) }
+          : { error: 'The web search failed.' };
+        ui.push({ type: 'tool', id: block.id, name: WEB_SEARCH, input: block.input, state: found ? 'done' : 'error', output });
+        send({ type: 'tool-start', id: block.id, name: WEB_SEARCH, input: block.input });
+        send({ type: 'tool-end', id: block.id, output, error: !found });
+      }
 
       if (message.stop_reason === 'refusal') {
         const note = "I can't help with that one.";
@@ -121,6 +143,8 @@ export async function runAssistantTurn({
         send({ type: 'text', text: note });
         break;
       }
+      // A long web search paused the turn: sending it back as it stands resumes it.
+      if (message.stop_reason === 'pause_turn') continue;
       if (message.stop_reason !== 'tool_use') break;
 
       const calls = message.content.filter((b): b is Anthropic.ToolUseBlock => b.type === 'tool_use');
@@ -151,9 +175,9 @@ export async function runAssistantTurn({
 
   // Log what it cost. A message that produced nothing doesn't count against the user.
   const answered = plainText(ui).length > 0;
-  const meta = { thread_id: threadId, steps, tools: ui.filter((p) => p.type === 'tool').length };
-  if (failure && !answered) await failUsage(admin, usageId, { model: ASSISTANT_MODEL, usage, error: failure });
-  else await finishUsage(admin, usageId, { model: ASSISTANT_MODEL, usage, meta });
+  const meta = { thread_id: threadId, steps, tools: ui.filter((p) => p.type === 'tool').length, web_searches: webSearches };
+  if (failure && !answered) await failUsage(admin, usageId, { model: ASSISTANT_MODEL, usage, error: failure, webSearches });
+  else await finishUsage(admin, usageId, { model: ASSISTANT_MODEL, usage, meta, webSearches });
 
   if (ui.length > 0) {
     turn = closeTurn(turn);

@@ -2,6 +2,31 @@
 
 Newest first. Each entry records when it happened (UTC), what changed, and what comes next.
 
+## 2026-11-15T20:04Z: Research activity between members, outside searches, and a fuller assistant (branch `ai-features`)
+
+The client asked for the site to use what people look at to suggest records, to show when other users are researching the same thing, and for the AI to act as a research assistant. Built on `ai-features`; not on the live site.
+
+**Minor updates**
+- Tracking now covers searches and time spent on a record, as well as opens. Hovers were left out on purpose: they're noise, and phones have none.
+- **Others researching this** on the record pop-up, search results and record threads in the forum: members' forum names, threads about the record, a "Start a discussion" button that opens the post form with the record attached, and "Members who viewed this also viewed". Members only.
+- Kevin chose names shown by default with no opt-in step. Two guard rails he approved: an off switch per member in Settings, and a site-wide switch (Admin → AI Usage) that is off until turned on and never shows activity from before that moment.
+- **Search elsewhere** on each record: Google, Google Books, FamilySearch, National Archives, Chronicling America, Internet Archive, filled in with the person's name, place and years.
+- **Assistant:** reads the member's family tree, remembers a research goal between conversations, has an "Explain this record" button, and can search the web (labelled unverified; 1¢ a search, in the AI budget). Tested with one live question: it read the tree and ran a real web search.
+- Its related-records lookup now uses the same loader as the Related Records panel, so it sees the matcher's results as well as hand-made links.
+- The match review queue shows when members opened both records of a pair.
+- Privacy wording drafted in `PRIVACY_DRAFT_research_activity.md` for the client.
+
+**Not done**
+- No private messages: "connect" means the other member's forum profile and a thread.
+- A Freedmen's Bureau search link was left out because its search address couldn't be confirmed; FamilySearch covers those records.
+- Member activity is shown to reviewers as evidence for a match; it doesn't change a match's score.
+
+**Next actions**
+- Kevin: run `research_community_migration.sql`.
+- Client: approve the privacy wording; decide whether to email members first.
+- Then publish the wording and turn the switch on the same day.
+- Later: a research log in the assistant; private messages if the client wants them.
+
 ## 2026-11-15T18:37Z: Related Records rebuilt on a people index
 
 Tested against the eight links made by hand, checked from both records, the old matcher found 0 of 16. It searched 5 of the 52 collections, picked by category tags, and counted one shared word as a match ("Ceaser (Negro)" matched "Mary (a free negro)"). The new matcher finds 16 of 16, and the family tree's suggestions, which had the same gap, now find both records for all 7 of those people (was 0 of 7).

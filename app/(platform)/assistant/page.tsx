@@ -12,11 +12,11 @@ export const metadata: Metadata = {
 };
 
 interface Props {
-  searchParams: Promise<{ t?: string }>;
+  searchParams: Promise<{ t?: string; ask?: string }>;
 }
 
 export default async function AssistantPage({ searchParams }: Props) {
-  const { t } = await searchParams;
+  const { t, ask } = await searchParams;
 
   const supabase = await createClient();
   const {
@@ -79,6 +79,8 @@ export default async function AssistantPage({ searchParams }: Props) {
       activeTitle={activeTitle}
       activeExists={activeExists}
       initialMessages={initialMessages}
+      // A question another page drafted ("Explain this record"); never sent on its own.
+      draft={activeExists ? undefined : ask?.slice(0, 2000)}
     />
   );
 }

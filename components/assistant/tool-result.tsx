@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { ArrowRight, Bookmark, Clock, Library, FileText, Lock, ScrollText } from 'lucide-react';
+import { ArrowRight, Bookmark, Clock, ExternalLink, Library, FileText, Lock, ScrollText } from 'lucide-react';
 
 /* ----------------------- type guards ----------------------- */
 
@@ -607,6 +607,38 @@ export function ToolResult({
       })
       .filter((x): x is ActivityItem => x !== null);
     return <ActivityList items={items} />;
+  }
+
+  if (toolName === 'web_search') {
+    if (!out) return null;
+    const pages = asArray(out.results)
+      .map((r) => asObj(r))
+      .map((r) => ({ title: asString(r?.title), url: asString(r?.url) }))
+      .filter((r): r is { title: string | null; url: string } => !!r.url && /^https?:\/\//.test(r.url))
+      .slice(0, 5);
+    if (pages.length === 0) return null;
+    return (
+      <div className="space-y-1.5">
+        <p className="text-[10px] uppercase tracking-wide text-brand-muted px-1">
+          Outside the archive · not verified by Reparation Road
+        </p>
+        {pages.map((page) => (
+          <a
+            key={page.url}
+            href={page.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="group flex items-start gap-2 bg-brand-card/70 border border-brand-gold/[0.08] hover:border-brand-gold/25 rounded-lg px-3 py-2 transition-colors"
+          >
+            <ExternalLink className="w-3.5 h-3.5 text-brand-muted group-hover:text-brand-gold flex-shrink-0 mt-0.5" aria-hidden="true" />
+            <span className="min-w-0">
+              <span className="block text-sm text-brand-cream truncate">{page.title || page.url}</span>
+              <span className="block text-[11px] text-brand-muted truncate">{new URL(page.url).hostname.replace(/^www\./, '')}</span>
+            </span>
+          </a>
+        ))}
+      </div>
+    );
   }
 
   // Unknown tool — render nothing; the model's prose will cover it.

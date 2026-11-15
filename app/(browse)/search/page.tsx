@@ -7,7 +7,9 @@ import { Input } from '@/components/ui/input';
 import { PageHeader } from '@/components/shared/page-header';
 import { RecordModal } from '@/components/collection/record-modal';
 import { snakeCaseToTitleCase } from '@/lib/utils/format';
-import { trackActivity } from '@/lib/hooks/use-activity';
+import { trackActivity, trackSearch } from '@/lib/hooks/use-activity';
+import { ResearchCommunity } from '@/components/research/research-community';
+import { MIN_SEARCH_LENGTH } from '@/lib/research/keys';
 import { EmptyState } from '@/components/shared/empty-state';
 import { HighlightMatch } from '@/components/shared/highlight-match';
 import type { Collection, CollectionRecord } from '@/lib/types';
@@ -72,6 +74,21 @@ export default function SearchPage() {
   const [searched, setSearched] = useState(false);
   const [loadingMore, setLoadingMore] = useState<string | null>(null);
   const debounceRef = useRef<ReturnType<typeof setTimeout>>(null);
+  // The search someone stopped on, as opposed to each pause while typing: it's
+  // what gets saved, and what "other members searched this" is shown for.
+  const [settledQuery, setSettledQuery] = useState('');
+  const settleRef = useRef<ReturnType<typeof setTimeout>>(null);
+  const lastSaved = useRef('');
+
+  const settle = useCallback((q: string) => {
+    const text = q.trim();
+    if (text.length < MIN_SEARCH_LENGTH) return;
+    if (lastSaved.current !== text) {
+      lastSaved.current = text;
+      trackSearch(text);
+    }
+    setSettledQuery(text);
+  }, []);
 
   // Modal state
   const [modalRecord, setModalRecord] = useState<CollectionRecord | null>(null);
@@ -92,16 +109,20 @@ export default function SearchPage() {
       const res = await fetch(`/api/collection-search?q=${encodeURIComponent(q.trim())}`);
       const data = await res.json();
       setResults(data);
+      // Still on these results a few seconds later: this was the search.
+      if (settleRef.current) clearTimeout(settleRef.current);
+      settleRef.current = setTimeout(() => settle(q), 3000);
     } catch {
       setResults({ collections: [], subcollections: [], records: [] });
     }
 
     setLoading(false);
-  }, []);
+  }, [settle]);
 
   function handleChange(value: string) {
     setQuery(value);
     if (debounceRef.current) clearTimeout(debounceRef.current);
+    if (settleRef.current) clearTimeout(settleRef.current);
     if (value.trim().length < 2) {
       setResults(null);
       setSearched(false);
@@ -148,6 +169,8 @@ export default function SearchPage() {
       if (data.collection && data.record) {
         setModalCollection(data.collection);
         setModalRecord(data.record);
+        // Opening a result settles the search at once.
+        settle(query);
         trackActivity({
           type: 'record',
           slug: data.record.slug || r.id,
@@ -212,6 +235,9 @@ export default function SearchPage() {
 
       {!loading && results && totalGroups > 0 && (
         <div className="space-y-8">
+          {settledQuery && settledQuery === query.trim() && (
+            <ResearchCommunity target={{ kind: 'search', query: settledQuery }} variant="card" />
+          )}
           <p className="text-sm text-brand-muted">
             {totalRecords > 0 ? (
               <>

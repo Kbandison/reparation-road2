@@ -1,12 +1,12 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { costOf, type TokenUsage } from './models';
+import { costOf, WEB_SEARCH_PRICE, type TokenUsage } from './models';
 
 // Server-only: writes ai_usage with the service-role client.
 
 export type AiFeature = 'assistant' | 'transcription' | 'transcription_pilot' | 'import_mapping' | 'descriptions';
 
 /** The token columns of an ai_usage row, with the cost worked out. */
-function usageColumns(model: string, usage: TokenUsage, batch: boolean) {
+function usageColumns(model: string, usage: TokenUsage, batch: boolean, webSearches = 0) {
   return {
     model,
     batch,
@@ -14,7 +14,8 @@ function usageColumns(model: string, usage: TokenUsage, batch: boolean) {
     output_tokens: usage.output_tokens,
     cache_read_tokens: usage.cache_read_input_tokens ?? 0,
     cache_write_tokens: usage.cache_creation_input_tokens ?? 0,
-    cost_usd: costOf(model, usage, { batch }),
+    // Web searches are billed per search, apart from tokens.
+    cost_usd: costOf(model, usage, { batch }) + webSearches * WEB_SEARCH_PRICE,
   };
 }
 
@@ -55,11 +56,11 @@ export async function recordUsage(
 export async function finishUsage(
   admin: SupabaseClient,
   usageId: string,
-  entry: { model: string; usage: TokenUsage; meta?: Record<string, unknown> },
+  entry: { model: string; usage: TokenUsage; meta?: Record<string, unknown>; webSearches?: number },
 ): Promise<void> {
   const { error } = await admin
     .from('ai_usage')
-    .update({ status: 'done', meta: entry.meta ?? null, ...usageColumns(entry.model, entry.usage, false) })
+    .update({ status: 'done', meta: entry.meta ?? null, ...usageColumns(entry.model, entry.usage, false, entry.webSearches) })
     .eq('id', usageId);
   if (error) console.error('[ai-usage] could not finish', usageId, error.message);
 }
@@ -71,11 +72,11 @@ export async function finishUsage(
 export async function failUsage(
   admin: SupabaseClient,
   usageId: string,
-  entry: { model: string; usage: TokenUsage; error: string },
+  entry: { model: string; usage: TokenUsage; error: string; webSearches?: number },
 ): Promise<void> {
   const { error } = await admin
     .from('ai_usage')
-    .update({ status: 'failed', meta: { error: entry.error }, ...usageColumns(entry.model, entry.usage, false) })
+    .update({ status: 'failed', meta: { error: entry.error }, ...usageColumns(entry.model, entry.usage, false, entry.webSearches) })
     .eq('id', usageId);
   if (error) console.error('[ai-usage] could not release', usageId, error.message);
 }

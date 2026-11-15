@@ -102,6 +102,18 @@ Related Records link a record to others that name the same people. They are foun
 - **Members-only collections:** a match in a collection the viewer can't open shows as a locked card with the collection's name only.
 - **Setup:** run `related_records_people_index.sql` once, then **Build index** on the Index tab. Until then the site shows hand-made links only. The family tree's archive suggestions use the index too once it's built.
 
+## Research activity and the assistant's extras
+
+Members can see who else is researching the same record or search, and what those members also opened. Code is in `lib/research/` and `components/research/`; tables and functions are in `research_community_migration.sql`.
+
+- **What's tracked** (`lib/hooks/use-activity.ts`, `/api/assistant/activity`): record and collection opens, searches a visitor stopped on (not each pause while typing), and how long a record stayed open and in view. Signed-in visitors only. No hovers.
+- **Who sees what** (`/api/research/community`): paid and donor members, and admins. They see other members by forum name, threads about the record, and "Members who viewed this also viewed" (a count of at least two people, never names).
+- **Two switches.** Site-wide: Admin → AI Usage → *Research activity between members*. It is off until turned on, and stamps that moment in `app_settings.research_sharing_start`; nothing from before it is ever shown, so turn it on the day the privacy page says so (draft: `PRIVACY_DRAFT_research_activity.md`). Per member: Dashboard → Settings → *Show my research activity to other members*, on by default. A member who turns it off isn't shown and doesn't see others.
+- **Where it shows:** the record pop-up, search results, and forum threads with a record attached. "Start a discussion" opens the post form with the record attached.
+- **Search elsewhere** (`lib/research/elsewhere.ts`): on a record whose person has a surname, ready-made searches on Google, Google Books, FamilySearch, the National Archives, Chronicling America and the Internet Archive. They are searches, not claims, and open in a new tab.
+- **Review queue:** a match shows "Opened together by N members" when members opened both records.
+- **Assistant:** reads the member's family tree (`list_my_family_tree`), remembers a research goal between conversations (`save_research_goal`, table `assistant_memory`), explains a record ("Explain this record" in the pop-up drafts the question; the member sends it), and can search the web (`web_search`, Anthropic's server tool, at most 3 searches a question, $0.01 each, counted in AI Usage). Web results are labelled as outside the archive and unverified.
+
 ## Family tree name matching
 
 Old records spell one person several ways, so the tree search, the "Save to family tree" picker and archive suggestions all allow for variants (`lib/names/`):

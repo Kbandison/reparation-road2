@@ -20,7 +20,7 @@ const STARTER_PROMPTS = [
   'Find someone in the archive by name',
   'What collections do you have?',
   'What should I research next?',
-  'Show me my bookmarks',
+  'Suggest records for people in my family tree',
 ];
 
 const TOOL_LABELS: Record<string, string> = {
@@ -32,6 +32,10 @@ const TOOL_LABELS: Record<string, string> = {
   get_related_records: 'Finding related records',
   list_my_bookmarks: 'Reading your bookmarks',
   list_my_recent_activity: 'Reviewing your recent activity',
+  list_my_family_tree: 'Reading your family tree',
+  save_research_goal: 'Saving your research goal',
+  forget_research_goal: 'Forgetting your research goal',
+  web_search: 'Searching the web',
 };
 
 function inputSummary(input: unknown): string {
@@ -199,6 +203,8 @@ function AllowanceLine({ allowance }: { allowance: AllowanceView | null }) {
 interface AssistantChatProps {
   threadId: string;
   initialMessages: ChatMessage[];
+  /** Text the box starts with; the user still has to send it. */
+  draft?: string;
   /** Header slot — caller renders bubble controls / page title etc. */
   header?: ReactNode;
   /** Override for the empty-state copy when there's no chat history yet. */
@@ -226,8 +232,9 @@ export function AssistantChat({
   className,
   compactEmpty,
   onFinish,
+  draft,
 }: AssistantChatProps) {
-  const [input, setInput] = useState('');
+  const [input, setInput] = useState(draft ?? '');
 
   const { messages, sendMessage, status, stop, error, refusal, allowance } = useAssistantChat({
     threadId,

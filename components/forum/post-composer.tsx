@@ -34,16 +34,24 @@ export function PostComposer({ inModal = false }: { inModal?: boolean }) {
   const [categories, setCategories] = useState<Category[]>([]);
   const [categoryId, setCategoryId] = useState('');
   const [postType, setPostType] = useState<ForumPostType>('discussion');
-  const [title, setTitle] = useState('');
+  const searchParams = useSearchParams();
+  // "Start a discussion" on a record arrives with the record and a title filled in.
+  const linkedRecord = searchParams.get('record');
+  const linkedCollection = searchParams.get('collection');
+  const linkedTitle = searchParams.get('title')?.slice(0, 200) ?? '';
+  const [title, setTitle] = useState(linkedTitle);
   const [content, setContent] = useState('');
   const [images, setImages] = useState<string[]>([]);
-  const [attachedRecord, setAttachedRecord] = useState<ForumAttachedRecord | null>(null);
+  const [attachedRecord, setAttachedRecord] = useState<ForumAttachedRecord | null>(
+    linkedRecord && linkedCollection
+      ? { collection_slug: linkedCollection, record_id: linkedRecord, title: linkedTitle || 'Record' }
+      : null,
+  );
   const [pickerOpen, setPickerOpen] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [loading, setLoading] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const router = useRouter();
-  const searchParams = useSearchParams();
   const preselectedCategory = searchParams.get('category');
   const shareSlug = searchParams.get('share');
   const [sharedThread, setSharedThread] = useState<ForumSharedThread | null>(null);

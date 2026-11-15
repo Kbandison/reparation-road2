@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { Check, ChevronLeft, ChevronRight, ExternalLink, Flag, Loader2, RotateCcw, X } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, ExternalLink, Flag, Loader2, RotateCcw, Users, X } from 'lucide-react';
 import type { ReviewFilter, ReviewMatch, ReviewRecord } from '@/lib/people-index/review';
 
 const FILTERS: { id: ReviewFilter; label: string }[] = [
@@ -137,6 +137,12 @@ export function MatchReviewQueue() {
             <span className={`text-[10px] px-1.5 py-0.5 rounded-md font-medium ${TIER_STYLE[m.tier]}`}>
               {m.tier} · {m.score}
             </span>
+            {m.openedTogether > 0 && (
+              <span className="inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded-md font-medium bg-brand-sage/10 text-brand-sage">
+                <Users className="w-3 h-3" aria-hidden="true" />
+                Opened together by {m.openedTogether} member{m.openedTogether === 1 ? '' : 's'}
+              </span>
+            )}
             {m.flags > 0 && (
               <span className="inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded-md font-medium bg-brand-burgundy/15 text-brand-burgundy-light">
                 <Flag className="w-3 h-3" aria-hidden="true" />

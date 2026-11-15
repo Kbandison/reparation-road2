@@ -12,6 +12,7 @@ import { Label } from '@/components/ui/label';
 import { toast } from 'sonner';
 import { Loader2 } from 'lucide-react';
 import { NewsletterPreferenceCard } from '@/components/newsletter/newsletter-preference-card';
+import { ResearchSharingCard } from '@/components/research/research-sharing-card';
 
 export default function SettingsPage() {
   const { profile } = useUser();
@@ -114,6 +115,8 @@ export default function SettingsPage() {
 
         {/* Email preferences */}
         <NewsletterPreferenceCard />
+
+        <ResearchSharingCard />
 
         {/* Community profile now lives on the dashboard, where it is the first
             thing you see. Two editors for the same six fields meant whichever
