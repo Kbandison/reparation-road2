@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { accessFor, type ViewerAccess } from '@/lib/collections/access';
 import { getRecordTitle } from '@/lib/collections/helpers';
 import { searchArchive } from '@/lib/collections/search';
+import { loadRelatedRecords } from '@/lib/people-index/related';
 import { transcribableKey } from '@/lib/transcription/scans';
 import type { Collection } from '@/lib/types';
 
@@ -20,6 +21,8 @@ export interface ToolContext {
 
 const RESERVED_FIELDS = new Set(['id', 'slug', 'created_at', 'updated_at', 'embedding', 'tsv', 'collection_tag', 'ocr_text', 'image_path', 'image_url']);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+// A record id is a uuid or, in a few older tables, a whole number.
+const RECORD_ID = /^[A-Za-z0-9-]{1,64}$/;
 
 const recordUrl = (collectionSlug: string, key: string) => `/collection/${collectionSlug}?record=${encodeURIComponent(key)}`;
 
@@ -231,36 +234,48 @@ const TOOLS = [
   defineTool({
     name: 'get_related_records',
     description:
-      'Records the archive links to this one (family across collections, enslaver and enslaved, ship and passenger). Use after get_record when the user wants to follow a thread.',
-    schema: z.object({ record_id: z.string().describe('The record\'s uuid "id"') }),
-    async run({ record_id }, ctx) {
-      if (!UUID.test(record_id)) return { error: 'record_id must be the record’s uuid id', results: [] };
-      const { data, error } = await ctx.admin
-        .from('related_records')
-        .select('source_record_id, source_name, source_collection, source_collection_slug, target_record_id, target_name, target_collection, target_collection_slug, relationship_type, relationship_note, display_priority')
-        .or(`source_record_id.eq.${record_id},target_record_id.eq.${record_id}`)
-        .order('display_priority')
-        .limit(25);
-      if (error) return { error: error.message, results: [] };
-      const byslug = new Map((await ctx.collections()).map((c) => [c.slug, c]));
-      return {
-        results: (data ?? []).map((r) => {
-          const fromSource = r.source_record_id === record_id;
-          const slug = (fromSource ? r.target_collection_slug : r.source_collection_slug) as string | null;
-          const other = byslug.get(slug ?? '');
-          const open = other ? accessFor(other, ctx.viewer).hasAccess : false;
-          const id = String(fromSource ? r.target_record_id : r.source_record_id);
-          return {
-            collection_name: fromSource ? r.target_collection : r.source_collection,
-            relationship: r.relationship_type,
-            note: open ? r.relationship_note : null,
-            // Names in members-only collections stay behind the paywall.
-            name: open ? (fromSource ? r.target_name : r.source_name) : null,
-            members_only: !open,
-            detail_url: open && slug ? recordUrl(slug, id) : null,
-          };
-        }),
-      };
+      'Records the archive links to this one: the same person in another collection, enslaver and enslaved, family, the same household. Use after get_record when the user wants to follow a thread. Each result has a confidence: "verified" was confirmed by an archivist; "strong" and "likely" were found by matching names, places and dates and are leads to check, not established facts. Say which is which, and give the reasons in "note".',
+    schema: z.object({
+      record_id: z.string().describe('The record\'s "id" from get_record or search'),
+      collection_slug: z.string().describe("The slug of the record's collection"),
+    }),
+    async run({ record_id, collection_slug }, ctx) {
+      if (!RECORD_ID.test(record_id)) return { error: 'record_id must be the record’s id', results: [] };
+      const collection = (await ctx.collections()).find((c) => c.slug === collection_slug);
+      if (!collection?.table_name) return { error: 'Collection not found', results: [] };
+      if (!accessFor(collection, ctx.viewer).hasAccess) return { error: 'This collection is members-only', results: [] };
+
+      // The same loader as the Related Records panel, so the assistant sees what
+      // the reader sees: hand-made links, then strong and likely matches, with
+      // members-only records named only to members. ("Possible" matches are for
+      // admin review and never reach the assistant.)
+      const related = await loadRelatedRecords(ctx.admin, collection, record_id, { ...ctx.viewer, isAdmin: false });
+
+      const curated = related.curated.map((r) => {
+        const fromSource = r.source_record_id === record_id;
+        const slug = fromSource ? r.target_collection_slug : r.source_collection_slug;
+        const id = fromSource ? r.target_record_id : r.source_record_id;
+        return {
+          collection_name: fromSource ? r.target_collection : r.source_collection,
+          confidence: 'verified',
+          // "custom" is the admin form's placeholder, not a description.
+          relationship: r.relationship_type && r.relationship_type !== 'custom' ? r.relationship_type : 'Verified link',
+          note: r.relationship_note,
+          name: r.locked ? null : fromSource ? r.target_name : r.source_name,
+          members_only: Boolean(r.locked),
+          detail_url: r.locked ? null : recordUrl(slug, id),
+        };
+      });
+      const matches = related.matches.map((m) => ({
+        collection_name: m.collectionName,
+        confidence: m.locked ? null : m.verified ? 'verified' : m.tier,
+        relationship: m.locked ? null : `${m.verified ? 'Verified' : m.tier === 'strong' ? 'Strong match' : 'Likely match'} · ${m.label}`,
+        note: m.reasons?.join(' · ') ?? null,
+        name: m.name ?? null,
+        members_only: Boolean(m.locked),
+        detail_url: m.locked || !m.slug ? null : recordUrl(m.collectionSlug, m.slug),
+      }));
+      return { results: [...curated, ...matches] };
     },
   }),
 

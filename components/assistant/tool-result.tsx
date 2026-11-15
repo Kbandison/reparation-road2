@@ -248,7 +248,7 @@ function RelatedList({
   if (related.length === 0) {
     return (
       <p className="text-xs text-brand-muted px-3 py-1.5">
-        No curated related records.
+        No related records found.
       </p>
     );
   }
