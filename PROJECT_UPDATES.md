@@ -9,7 +9,8 @@ Kevin asked whether "Explain this record" pulls from the internet, and for a ref
 **Minor updates**
 - **Sources bar** under every answer: numbered chips, and the full list on a click. A source is a record or collection the assistant read in full, or anything the answer links. The list is worked out from what the tools returned and what the answer linked (`lib/assistant/sources.ts`), never from the model's say-so.
 - **Numbered markers** beside each link in the answer, matching the bar.
-- **"Search the internet for references"** on the latest answer, for signed-in people. It is opt-in: it asks the assistant to find outside pages for that answer, which uses one question and up to three 1¢ searches. Outside pages are labelled "outside the archive, not verified".
+- **Search the internet** is a globe button beside the send button, for signed-in people (Kevin moved it there from under the sources bar). With a question typed it asks that question and searches the internet too; with the box empty it finds outside references for the last answer. Either way it is opt-in, uses one question and up to three 1¢ searches. Outside pages are labelled "outside the archive, not verified".
+- The pop-up chat is a little bigger on wide screens: 440 by 660, up from 380 by 560.
 - **Sources-used button** beside the assistant's name, with a count, opening every source in the conversation.
 - The bar says plainly that general historical background comes from the assistant and has no source.
 - Web answers sometimes come back with HTML links; they're converted so they render and count as sources.

@@ -7,6 +7,7 @@ import remarkGfm from 'remark-gfm';
 import { useAssistantChat } from '@/lib/hooks/use-assistant-chat';
 import type { AllowanceView, ChatMessage, ChatPart } from '@/lib/assistant/types';
 import {
+  Globe,
   MessageCircle,
   Send,
   X,
@@ -87,9 +88,9 @@ function ToolCard({ part }: { part: ToolPart }) {
   );
 }
 
-/** What the "Search the internet for references" button asks. */
+/** What the globe button asks when the box is empty: references for the answer just given. */
 const FIND_REFERENCES =
-  'Search the internet for outside references that support or add to your last answer, and cite each page you use.';
+  'Search the internet for outside references that support or add to your last answer, and link each page you use.';
 
 const NO_NUMBERS = new Map<string, number>();
 const NO_SOURCES: Source[] = [];
@@ -198,11 +199,9 @@ interface MessageBubbleProps {
   message: ChatMessage;
   /** The answer's sources (empty for the user's own messages). */
   sources: Source[];
-  /** Set on the latest answer when outside references can still be looked for. */
-  onSearchWeb?: () => void;
 }
 
-function MessageBubble({ message, sources, onSearchWeb }: MessageBubbleProps) {
+function MessageBubble({ message, sources }: MessageBubbleProps) {
   const isUser = message.role === 'user';
   const numbers = useMemo(() => sourceNumbers(sources), [sources]);
   const renderable = message.parts.filter((p) => (p.type === 'text' && p.text.length > 0) || p.type === 'tool');
@@ -227,7 +226,7 @@ function MessageBubble({ message, sources, onSearchWeb }: MessageBubbleProps) {
           }
           return <ToolCard key={part.id} part={part} />;
         })}
-        {!isUser && <SourcesBar sources={sources} onSearchWeb={onSearchWeb} />}
+        {!isUser && <SourcesBar sources={sources} />}
       </div>
     </div>
   );
@@ -341,6 +340,22 @@ export function AssistantChat({
     setInput('');
   };
 
+  // The globe button: the typed question with an internet search added, or,
+  // with nothing typed, outside references for the answer just given.
+  const hasAnswer = messages.some((m) => m.role === 'assistant');
+  const canSearchWeb = !visitor && status === 'ready' && (input.trim().length > 0 || hasAnswer);
+  const webLabel = input.trim()
+    ? 'Ask, and search the internet too'
+    : hasAnswer
+      ? 'Search the internet for references to the last answer'
+      : 'Type a question to search the internet too';
+  const searchWeb = () => {
+    if (!canSearchWeb) return;
+    const text = input.trim();
+    void sendMessage(text || FIND_REFERENCES, { web: true });
+    setInput('');
+  };
+
   const busy = status === 'streaming' || status === 'submitted';
 
   // Ask a handed-over question once. The ref, not state, marks it asked: the
@@ -420,21 +435,7 @@ export function AssistantChat({
             </div>
           </div>
         ) : (
-          messages.map((m, i) => {
-            const sources = sourcesByMessage.get(m.id) ?? NO_SOURCES;
-            // Outside references are offered once: on the latest answer, to
-            // signed-in people (visitors have no web search), if it has none yet.
-            const canSearchWeb =
-              !visitor && !busy && m.role === 'assistant' && i === messages.length - 1 && !sources.some((s) => s.kind === 'web');
-            return (
-              <MessageBubble
-                key={m.id}
-                message={m}
-                sources={sources}
-                onSearchWeb={canSearchWeb ? () => void sendMessage(FIND_REFERENCES) : undefined}
-              />
-            );
-          })
+          messages.map((m) => <MessageBubble key={m.id} message={m} sources={sourcesByMessage.get(m.id) ?? NO_SOURCES} />)
         )}
         {status === 'submitted' && (
           <div className="flex items-center gap-2 px-1 text-xs text-brand-muted">
@@ -521,6 +522,20 @@ export function AssistantChat({
             <X className="w-4 h-4" />
           </button>
         ) : (
+          <>
+          {/* Visitors have no web search. */}
+          {!visitor && (
+            <button
+              type="button"
+              onClick={searchWeb}
+              disabled={!canSearchWeb}
+              title={`${webLabel} (uses 1 question)`}
+              aria-label={webLabel}
+              className="px-3 rounded-xl bg-brand-card border border-brand-gold/25 text-brand-gold hover:bg-brand-gold/10 disabled:opacity-40 transition-colors"
+            >
+              <Globe className="w-4 h-4" />
+            </button>
+          )}
           <button
             type="submit"
             disabled={!input.trim()}
@@ -529,6 +544,7 @@ export function AssistantChat({
           >
             <Send className="w-4 h-4" />
           </button>
+          </>
         )}
       </form>
     </div>

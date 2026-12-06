@@ -332,8 +332,8 @@ export function AssistantBubble({ signedIn }: { signedIn: boolean }) {
             inset-0 rounded-none border-0
             lg:inset-auto lg:top-[var(--ap-top)] lg:right-[var(--ap-right)]
             lg:bottom-[var(--ap-bottom)] lg:left-[var(--ap-left)]
-            lg:w-[380px] lg:max-w-[calc(100vw-2rem)]
-            lg:h-[560px] lg:max-h-[var(--ap-max-h)]
+            lg:w-[440px] lg:max-w-[calc(100vw-2rem)]
+            lg:h-[660px] lg:max-h-[var(--ap-max-h)]
             lg:rounded-2xl lg:border lg:border-brand-gold/[0.12]
             ${open ? 'flex' : 'hidden'}
           `}

@@ -18,6 +18,9 @@ const MAX_STEPS = 6;
 /** A visitor's questions are lookups: a search or two, then the answer. */
 const VISITOR_MAX_STEPS = 4;
 
+const SEARCH_WEB_NOTE =
+  '(The reader pressed "Search the internet" with this message: after checking the archive, also use web_search to find outside references for it, and link each page you use.)';
+
 /** The signed-in person an answer is for. */
 export interface TurnAccount {
   /** Their own client (their bookmarks and activity). */
@@ -35,6 +38,11 @@ export interface TurnInput {
   account: TurnAccount | null;
   /** The question. For an account, already saved as the thread's latest user message. */
   text: string;
+  /**
+   * The reader pressed the globe button: look for outside references as well.
+   * Accounts only (visitors have no web search).
+   */
+  searchWeb?: boolean;
   /** Earlier turns, as Messages API history. */
   history: Anthropic.MessageParam[];
   /** The ai_usage row reserved for this answer (reserveAssistantMessage / reserveVisitorMessage). */
@@ -57,6 +65,7 @@ export async function runAssistantTurn({
   admin,
   account,
   text,
+  searchWeb = false,
   history,
   usageId,
   allowance,
@@ -76,7 +85,10 @@ export async function runAssistantTurn({
   ];
   const tools = account ? ASSISTANT_TOOLS : VISITOR_TOOLS;
   const maxSteps = account ? MAX_STEPS : VISITOR_MAX_STEPS;
-  const messages: Anthropic.MessageParam[] = [...history, { role: 'user', content: text }];
+  // The request to search rides along as a note to the model. It isn't part of
+  // what the reader typed, so it isn't saved or shown as their words.
+  const asked = searchWeb && account ? `${text}\n\n${SEARCH_WEB_NOTE}` : text;
+  const messages: Anthropic.MessageParam[] = [...history, { role: 'user', content: asked }];
   let turn: Anthropic.MessageParam[] = [];
   const ui: ChatPart[] = [];
   let usage: TokenUsage = EMPTY_USAGE;

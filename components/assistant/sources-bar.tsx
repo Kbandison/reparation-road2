@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { BookMarked, ChevronDown, ExternalLink, FileText, Globe, Library } from 'lucide-react';
+import { BookMarked, ChevronDown, ExternalLink, FileText, Library } from 'lucide-react';
 import type { Source } from '@/lib/assistant/sources';
 
 const KIND_ICON = { record: FileText, collection: Library, web: ExternalLink } as const;
@@ -54,34 +54,26 @@ export function SourceList({ sources, numbered = true }: { sources: Source[]; nu
   );
 }
 
-interface SourcesBarProps {
-  sources: Source[];
-  /** Offer to look for outside references (signed-in, latest answer, none found yet). */
-  onSearchWeb?: () => void;
-}
 
 /** How many sources show as chips before "+N". */
 const CHIPS = 3;
 
 /**
- * The strip under an answer: its numbered sources as chips, the full list on
- * demand, and the option to go and find outside references. The numbers match
- * the markers in the answer's text.
+ * The strip under an answer: its numbered sources as chips, and the full list
+ * on demand. The numbers match the markers in the answer's text.
  */
-export function SourcesBar({ sources, onSearchWeb }: SourcesBarProps) {
+export function SourcesBar({ sources }: { sources: Source[] }) {
   const [open, setOpen] = useState(false);
   const bar = useRef<HTMLDivElement>(null);
   // The list opens downward, usually past the bottom of the chat: bring it into view.
   useEffect(() => {
     if (open) bar.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }, [open]);
-  if (sources.length === 0 && !onSearchWeb) return null;
+  if (sources.length === 0) return null;
   const hasWeb = sources.some((s) => s.kind === 'web');
 
   return (
     <div ref={bar} className="rounded-xl border border-brand-gold/[0.1] bg-brand-card/50 px-2 py-1.5">
-      {sources.length > 0 && (
-        <>
           <button
             type="button"
             onClick={() => setOpen((o) => !o)}
@@ -115,21 +107,6 @@ export function SourcesBar({ sources, onSearchWeb }: SourcesBarProps) {
               </p>
             </div>
           )}
-        </>
-      )}
-      {onSearchWeb && (
-        <button
-          type="button"
-          onClick={onSearchWeb}
-          className={`flex w-full items-center gap-1.5 rounded-lg px-1 py-1 text-left text-[11px] text-brand-gold hover:text-brand-gold-light transition-colors ${
-            sources.length > 0 ? 'mt-1 border-t border-brand-gold/[0.08] pt-1.5' : ''
-          }`}
-        >
-          <Globe className="h-3.5 w-3.5 flex-shrink-0" aria-hidden="true" />
-          <span>Search the internet for references</span>
-          <span className="ml-auto flex-shrink-0 text-[10px] text-brand-muted">uses 1 question</span>
-        </button>
-      )}
     </div>
   );
 }

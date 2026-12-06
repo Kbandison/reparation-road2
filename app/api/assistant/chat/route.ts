@@ -99,7 +99,7 @@ export async function POST(request: Request) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
 
-  let body: { threadId?: unknown; text?: unknown; history?: unknown };
+  let body: { threadId?: unknown; text?: unknown; history?: unknown; web?: unknown };
   try {
     body = await request.json();
   } catch {
@@ -155,6 +155,7 @@ export async function POST(request: Request) {
     admin,
     account: { client: supabase, userId: user.id, profile, level, threadId },
     text,
+    searchWeb: body.web === true,
     history,
     usageId: reservation.usageId,
     allowance: view(reservation),

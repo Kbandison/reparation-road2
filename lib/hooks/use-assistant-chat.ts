@@ -69,7 +69,7 @@ export function useAssistantChat({ threadId, initialMessages, visitor = false, o
   }, []);
 
   const sendMessage = useCallback(
-    async (text: string) => {
+    async (text: string, options: { web?: boolean } = {}) => {
       const question = text.trim();
       if (!question || status !== 'ready') return;
       const userMessage: ChatMessage = { id: crypto.randomUUID(), role: 'user', parts: [{ type: 'text', text: question }] };
@@ -89,7 +89,7 @@ export function useAssistantChat({ threadId, initialMessages, visitor = false, o
         const res = await fetch('/api/assistant/chat', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(visitor ? { text: question, history } : { threadId, text: question }),
+          body: JSON.stringify(visitor ? { text: question, history } : { threadId, text: question, web: options.web === true }),
           signal: controller.signal,
         });
 
