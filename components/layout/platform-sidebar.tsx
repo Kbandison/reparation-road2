@@ -1,5 +1,6 @@
 'use client';
 
+import { ShowAssistantLink } from '@/components/assistant/show-assistant-link';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Shield } from 'lucide-react';
@@ -50,6 +51,9 @@ export function PlatformSidebar() {
             Admin Panel
           </Link>
         )}
+
+        {/* Only there for someone who hid the assistant character. */}
+        <ShowAssistantLink className="w-full px-3 py-2.5 rounded-xl text-left text-sm font-medium text-brand-gold hover:bg-brand-card-hover transition-colors" />
       </nav>
     </aside>
   );

@@ -9,5 +9,7 @@ initBotId({
     { path: '/api/contact', method: 'POST' },
     { path: '/api/bookings', method: 'POST' },
     { path: '/api/newsletter/subscribe', method: 'POST' },
+    // Checked only for visitors who aren't signed in (app/api/assistant/chat).
+    { path: '/api/assistant/chat', method: 'POST' },
   ],
 });

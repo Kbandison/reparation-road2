@@ -50,6 +50,26 @@ export async function checkRateLimit(
 }
 
 /**
+ * Where a key stands without counting a hit, for showing "2 left today"
+ * before someone asks. A key that was never hit, or whose window has run out,
+ * has its whole limit left.
+ */
+export async function peekRateLimit(key: string, limit: number, windowSeconds: number): Promise<RateLimitResult> {
+  const fresh = { allowed: limit > 0, remaining: limit, retryAfter: 0 };
+  try {
+    const { data } = await createAdminClient().from('rate_limits').select('count, window_start').eq('key', key).maybeSingle();
+    if (!data) return fresh;
+    const ends = new Date(data.window_start as string).getTime() + windowSeconds * 1000;
+    if (ends <= Date.now()) return fresh;
+    const remaining = Math.max(0, limit - Number(data.count));
+    return { allowed: remaining > 0, remaining, retryAfter: Math.ceil((ends - Date.now()) / 1000) };
+  } catch (e) {
+    console.error('[rate-limit] peek threw:', e);
+    return fresh;
+  }
+}
+
+/**
  * Apply several limits at once, reporting the first that trips.
  *
  * Every limit is counted even after one fails, so a caller hammering the

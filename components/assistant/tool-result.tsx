@@ -454,13 +454,19 @@ export function ToolResult({
             .filter((x): x is Record<string, unknown> => x !== null);
           if (g.members_only === true) {
             return (
-              <div key={i} className="bg-brand-card/70 border border-brand-gold/[0.08] rounded-lg px-3 py-2 flex items-center gap-2">
+              // The whole row leads to membership: it's the only way into these.
+              <Link
+                key={i}
+                href="/membership"
+                className="group bg-brand-card/70 border border-brand-gold/[0.08] hover:border-brand-gold/25 rounded-lg px-3 py-2 flex items-center gap-2 transition-colors"
+              >
                 <Lock className="w-3 h-3 text-brand-gold flex-shrink-0" aria-hidden="true" />
-                <p className="text-[11px] text-brand-gold/80">
+                <p className="text-[11px] text-brand-gold/80 flex-1 min-w-0">
                   {collectionName}
                   <span className="text-brand-muted/80"> · {total.toLocaleString()} match{total === 1 ? '' : 'es'} · Members only</span>
                 </p>
-              </div>
+                <span className="text-[11px] text-brand-gold group-hover:text-brand-gold-light flex-shrink-0">Unlock</span>
+              </Link>
             );
           }
           return (

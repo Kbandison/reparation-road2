@@ -1,16 +1,28 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { AllowanceView, CapRefusal, ChatEvent, ChatMessage, ChatPart } from '@/lib/assistant/types';
+import type { AllowanceView, CapRefusal, ChatEvent, ChatMessage, ChatPart, VisitorTurn } from '@/lib/assistant/types';
 
 export type ChatStatus = 'ready' | 'submitted' | 'streaming';
 
 interface Options {
   threadId: string;
   initialMessages: ChatMessage[];
+  /**
+   * Not signed in: nothing is saved on the server, so each question carries
+   * the conversation so far.
+   */
+  visitor?: boolean;
   /** After each finished answer, e.g. to refresh the thread list. */
   onFinish?: () => void;
 }
+
+/** A message's words, without its tool cards. */
+const textOf = (m: ChatMessage) =>
+  m.parts
+    .filter((p): p is Extract<ChatPart, { type: 'text' }> => p.type === 'text')
+    .map((p) => p.text)
+    .join('\n\n');
 
 /** Applies one streamed event to the answer being built. */
 function applyEvent(parts: ChatPart[], event: ChatEvent): ChatPart[] {
@@ -34,7 +46,7 @@ function applyEvent(parts: ChatPart[], event: ChatEvent): ChatPart[] {
  * The assistant conversation in a thread: sends questions to
  * /api/assistant/chat and builds the answer from its streamed events.
  */
-export function useAssistantChat({ threadId, initialMessages, onFinish }: Options) {
+export function useAssistantChat({ threadId, initialMessages, visitor = false, onFinish }: Options) {
   const [messages, setMessages] = useState<ChatMessage[]>(initialMessages);
   const [status, setStatus] = useState<ChatStatus>('ready');
   const [error, setError] = useState<string | null>(null);
@@ -61,6 +73,9 @@ export function useAssistantChat({ threadId, initialMessages, onFinish }: Option
       const question = text.trim();
       if (!question || status !== 'ready') return;
       const userMessage: ChatMessage = { id: crypto.randomUUID(), role: 'user', parts: [{ type: 'text', text: question }] };
+      const history: VisitorTurn[] = visitor
+        ? messages.map((m) => ({ role: m.role, text: textOf(m) })).filter((t) => t.text)
+        : [];
       setMessages((prev) => [...prev, userMessage]);
       setStatus('submitted');
       setError(null);
@@ -74,7 +89,7 @@ export function useAssistantChat({ threadId, initialMessages, onFinish }: Option
         const res = await fetch('/api/assistant/chat', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ threadId, text: question }),
+          body: JSON.stringify(visitor ? { text: question, history } : { threadId, text: question }),
           signal: controller.signal,
         });
 
@@ -126,7 +141,7 @@ export function useAssistantChat({ threadId, initialMessages, onFinish }: Option
         setStatus('ready');
       }
     },
-    [status, threadId, onFinish],
+    [status, threadId, visitor, messages, onFinish],
   );
 
   const stop = useCallback(() => abort.current?.abort(), []);

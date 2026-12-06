@@ -13,11 +13,15 @@ import type { Collection } from '@/lib/types';
 
 export interface ToolContext {
   admin: SupabaseClient;
-  /** The signed-in user's own client, for their bookmarks and activity (RLS). */
-  userClient: SupabaseClient;
-  userId: string;
+  /**
+   * The signed-in user: their id and their own client, for their bookmarks and
+   * activity (RLS). Null for a visitor who isn't signed in.
+   */
+  account: { client: SupabaseClient; userId: string } | null;
   viewer: ViewerAccess;
 }
+
+const SIGN_IN_FIRST = { error: 'The user must sign in to use this.' };
 
 const RESERVED_FIELDS = new Set(['id', 'slug', 'created_at', 'updated_at', 'embedding', 'tsv', 'collection_tag', 'ocr_text', 'image_path', 'image_url']);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -100,10 +104,26 @@ const TOOLS = [
           return {
             collection_slug: g.collectionSlug,
             collection_name: g.collectionName,
+            collection_url: `/collection/${g.collectionSlug}`,
             parent_name: g.parentName,
             total: g.total,
             members_only: true,
             note: g.locked === 'login' ? 'The user must sign in and become a member to see these.' : 'The user must become a member to see these.',
+          };
+        }
+        // A visitor learns that a record exists and where to open it, nothing
+        // of what it says: no fields, no matched text, no transcription.
+        if (!ctx.account) {
+          return {
+            collection_slug: g.collectionSlug,
+            collection_name: g.collectionName,
+            collection_url: `/collection/${g.collectionSlug}`,
+            parent_name: g.parentName,
+            total: g.total,
+            records: g.records.slice(0, 5).map((r) => ({
+              title: collection ? getRecordTitle(r.displayFields, collection) || r.matchValue : r.matchValue,
+              detail_url: recordUrl(g.collectionSlug, r.slug ?? r.id),
+            })),
           };
         }
         return {
@@ -284,10 +304,12 @@ const TOOLS = [
     description: "The records this user has bookmarked. Use for questions about their saved research or for recommendations.",
     schema: z.object({}),
     async run(_input, ctx) {
-      const { data, error } = await ctx.userClient
+      const me = ctx.account;
+      if (!me) return SIGN_IN_FIRST;
+      const { data, error } = await me.client
         .from('bookmarks')
         .select('page_id, collection_slug, collection_name, record_title, created_at')
-        .eq('user_id', ctx.userId)
+        .eq('user_id', me.userId)
         .order('created_at', { ascending: false })
         .limit(25);
       if (error) return { error: error.message, results: [] };
@@ -308,10 +330,12 @@ const TOOLS = [
       'Collections, records and searches this user looked at recently. Use with list_my_bookmarks to suggest what to research next.',
     schema: z.object({ limit: z.number().int().min(1).max(40).optional() }),
     async run({ limit }, ctx) {
-      const { data, error } = await ctx.userClient
+      const me = ctx.account;
+      if (!me) return SIGN_IN_FIRST;
+      const { data, error } = await me.client
         .from('user_activity')
         .select('type, target_slug, target_name, collection_slug, occurred_at')
-        .eq('user_id', ctx.userId)
+        .eq('user_id', me.userId)
         .order('occurred_at', { ascending: false })
         .limit(limit ?? 20);
       if (error) return { results: [], unavailable: true };
@@ -329,10 +353,12 @@ const TOOLS = [
       limit: z.number().int().min(1).max(80).optional(),
     }),
     async run({ name, person_id, limit }, ctx) {
-      let query = ctx.userClient
+      const me = ctx.account;
+      if (!me) return SIGN_IN_FIRST;
+      let query = me.client
         .from('tree_individuals')
         .select('id, given_name, surname, birth_date, birth_place, death_date, death_place, is_living, archive_collection_slug, archive_record_id, archive_record_title')
-        .eq('user_id', ctx.userId)
+        .eq('user_id', me.userId)
         .order('surname')
         .limit(limit ?? 40);
       if (person_id && UUID.test(person_id)) query = query.eq('id', person_id);
@@ -357,7 +383,7 @@ const TOOLS = [
         })),
       };
       if (person_id && UUID.test(person_id)) {
-        const { data: matches } = await ctx.userClient
+        const { data: matches } = await me.client
           .from('tree_individual_matches')
           .select('title, collection_name, match_reasons, detail_url, status, score')
           .eq('individual_id', person_id)
@@ -382,9 +408,11 @@ const TOOLS = [
       "Remember what this user is researching, so later conversations start from it (it is shown to you at the start of each one). Call it when they state a goal, a family or a place they're tracing, or ask you to remember it. Write one or two plain sentences that replace the previous note. Tell them you've saved it and that they can ask you to forget it.",
     schema: z.object({ goal: z.string().min(3).max(1000).describe('The whole note, e.g. "Tracing the Perryman family in the Creek Nation and Georgia, 1800-1840. Looking for Sandy Perryman\'s parents."') }),
     async run({ goal }, ctx) {
-      const { error } = await ctx.userClient
+      const me = ctx.account;
+      if (!me) return SIGN_IN_FIRST;
+      const { error } = await me.client
         .from('assistant_memory')
-        .upsert({ user_id: ctx.userId, research_goal: goal.trim(), updated_at: new Date().toISOString() });
+        .upsert({ user_id: me.userId, research_goal: goal.trim(), updated_at: new Date().toISOString() });
       if (error) return { error: "Couldn't save that right now." };
       return { saved: true };
     },
@@ -395,7 +423,9 @@ const TOOLS = [
     description: 'Delete the remembered research goal when the user asks you to forget it.',
     schema: z.object({}),
     async run(_input, ctx) {
-      const { error } = await ctx.userClient.from('assistant_memory').delete().eq('user_id', ctx.userId);
+      const me = ctx.account;
+      if (!me) return SIGN_IN_FIRST;
+      const { error } = await me.client.from('assistant_memory').delete().eq('user_id', me.userId);
       if (error) return { error: "Couldn't delete that right now." };
       return { forgotten: true };
     },
@@ -420,6 +450,14 @@ const WEB_SEARCH_TOOL: Anthropic.WebSearchTool20260209 = { type: 'web_search_202
 
 export const ASSISTANT_TOOLS: Anthropic.ToolUnion[] = [...ARCHIVE_TOOLS, WEB_SEARCH_TOOL];
 
+/**
+ * What a visitor's assistant can do: find records and describe collections.
+ * No record contents, nothing personal, and no web search (it's billed per use).
+ */
+const VISITOR_TOOL_NAMES = new Set(['search_archive', 'search_collections', 'list_collections', 'get_collection_info']);
+
+export const VISITOR_TOOLS: Anthropic.ToolUnion[] = ARCHIVE_TOOLS.filter((t) => VISITOR_TOOL_NAMES.has(t.name));
+
 /** Runs one tool call. Bad input or a failure comes back as an error result for Claude, never a thrown error. */
 export async function runAssistantTool(
   name: string,
@@ -429,6 +467,8 @@ export async function runAssistantTool(
 ): Promise<{ output: unknown; error: boolean }> {
   const tool = TOOLS.find((t) => t.name === name);
   if (!tool) return { output: { error: `Unknown tool ${name}` }, error: true };
+  // Enforced here too, not only by leaving the tool out of the request.
+  if (!ctx.account && !VISITOR_TOOL_NAMES.has(name)) return { output: SIGN_IN_FIRST, error: true };
   const parsed = tool.schema.safeParse(input);
   if (!parsed.success) return { output: { error: `Invalid input: ${parsed.error.issues.map((i) => i.message).join('; ')}` }, error: true };
   try {

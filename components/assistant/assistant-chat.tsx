@@ -23,6 +23,13 @@ const STARTER_PROMPTS = [
   'Suggest records for people in my family tree',
 ];
 
+/** Visitors can search and browse, not read records or keep a history. */
+const VISITOR_PROMPTS = [
+  'Find someone in the archive by name',
+  'What collections do you have?',
+  'What does a membership open up?',
+];
+
 const TOOL_LABELS: Record<string, string> = {
   search_archive: 'Searching the archive',
   search_collections: 'Searching collections',
@@ -191,8 +198,19 @@ function MessageBubble({ message }: { message: ChatMessage }) {
 /** "38 of 50 questions left this month", or nothing for admins. */
 function AllowanceLine({ allowance }: { allowance: AllowanceView | null }) {
   if (!allowance?.caps) return null;
-  const month = Math.max(0, allowance.caps.month - allowance.usedMonth);
   const today = Math.max(0, allowance.caps.day - allowance.usedToday);
+  // Visitors have a daily cap only.
+  if (allowance.caps.month === null) {
+    return (
+      <p className="px-4 pb-2 text-[10px] text-brand-muted">
+        {today} visitor question{today === 1 ? '' : 's'} left today ·{' '}
+        <Link href="/signup" className="text-brand-gold hover:text-brand-gold-light underline underline-offset-2">
+          a free account gets more
+        </Link>
+      </p>
+    );
+  }
+  const month = Math.max(0, allowance.caps.month - allowance.usedMonth);
   return (
     <p className="px-4 pb-2 text-[10px] text-brand-muted">
       {Math.min(month, today)} question{Math.min(month, today) === 1 ? '' : 's'} left today · {month} of {allowance.caps.month} this month
@@ -205,6 +223,17 @@ interface AssistantChatProps {
   initialMessages: ChatMessage[];
   /** Text the box starts with; the user still has to send it. */
   draft?: string;
+  /**
+   * A question handed over while the chat is already open (a tip they took
+   * up). A new id replaces what's in the box; it is never sent on its own.
+   */
+  incomingDraft?: { id: number; text: string } | null;
+  /** A one-tap suggestion shown above the box (the current page's tip). */
+  suggestion?: { label: string; draft: string } | null;
+  /** Not signed in: a few questions a day, links to records only, nothing saved. */
+  visitor?: boolean;
+  /** Tells the caller when an answer is being written (the character "reads"). */
+  onBusyChange?: (busy: boolean) => void;
   /** Header slot — caller renders bubble controls / page title etc. */
   header?: ReactNode;
   /** Override for the empty-state copy when there's no chat history yet. */
@@ -233,12 +262,30 @@ export function AssistantChat({
   compactEmpty,
   onFinish,
   draft,
+  incomingDraft,
+  suggestion,
+  visitor = false,
+  onBusyChange,
 }: AssistantChatProps) {
-  const [input, setInput] = useState(draft ?? '');
+  // A draft handed over before the chat finished loading is there from the start.
+  const [input, setInput] = useState(incomingDraft?.text ?? draft ?? '');
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  // A handed-over draft replaces the box's text once, when it arrives.
+  // (Adjusted during render rather than in an effect: it's derived from props.)
+  const [takenDraft, setTakenDraft] = useState(incomingDraft?.id ?? null);
+  if (incomingDraft && incomingDraft.id !== takenDraft) {
+    setTakenDraft(incomingDraft.id);
+    setInput(incomingDraft.text);
+  }
+  useEffect(() => {
+    if (takenDraft !== null) inputRef.current?.focus();
+  }, [takenDraft]);
 
   const { messages, sendMessage, status, stop, error, refusal, allowance } = useAssistantChat({
     threadId,
     initialMessages,
+    visitor,
     onFinish,
   });
 
@@ -256,6 +303,9 @@ export function AssistantChat({
   };
 
   const busy = status === 'streaming' || status === 'submitted';
+  useEffect(() => {
+    onBusyChange?.(busy);
+  }, [busy, onBusyChange]);
 
   return (
     <div className={`flex flex-col flex-1 min-h-0 ${className ?? ''}`}>
@@ -269,15 +319,25 @@ export function AssistantChat({
           <div className={compactEmpty ? 'text-center py-8 px-4' : 'text-center py-14 px-6'}>
             <MessageCircle className="w-7 h-7 text-brand-gold/40 mx-auto mb-3" />
             <div className="text-xs text-brand-muted leading-relaxed mb-4">
-              {emptyHint ?? (
-                <>
-                  Ask anything about the archive — collections, records, how
-                  to research a name, or how to use the site.
-                </>
-              )}
+              {emptyHint ??
+                (visitor ? (
+                  <>
+                    Ask me who and what is in the archive and I&apos;ll point you to the records. To read them with
+                    me,{' '}
+                    <Link href="/signup" className="text-brand-gold hover:text-brand-gold-light underline underline-offset-2">
+                      create a free account
+                    </Link>
+                    .
+                  </>
+                ) : (
+                  <>
+                    Ask anything about the archive — collections, records, how
+                    to research a name, or how to use the site.
+                  </>
+                ))}
             </div>
             <div className="flex flex-col gap-1.5 max-w-sm mx-auto">
-              {STARTER_PROMPTS.map((prompt) => (
+              {(visitor ? VISITOR_PROMPTS : STARTER_PROMPTS).map((prompt) => (
                 <button
                   key={prompt}
                   type="button"
@@ -315,10 +375,48 @@ export function AssistantChat({
                 See membership
               </Link>
             )}
+            {refusal.allowance.level === 'visitor' && refusal.reason !== 'budget' && (
+              <p className="flex gap-3">
+                <Link href="/signup" className="text-brand-gold hover:text-brand-gold-light underline underline-offset-2">
+                  Create a free account
+                </Link>
+                <Link href="/login" className="text-brand-gold hover:text-brand-gold-light underline underline-offset-2">
+                  Sign in
+                </Link>
+              </p>
+            )}
           </div>
         )}
       </div>
 
+      {/* The subscribe signal: visitors always see what an account adds. */}
+      {visitor && messages.length > 0 && (
+        <p className="mx-3 mb-2 rounded-lg border border-brand-gold/20 bg-brand-gold/[0.06] px-3 py-2 text-[11px] leading-snug text-brand-cream-muted">
+          You&apos;re seeing links only.{' '}
+          <Link href="/signup" className="text-brand-gold hover:text-brand-gold-light underline underline-offset-2">
+            Create a free account
+          </Link>{' '}
+          to read records with me, or{' '}
+          <Link href="/membership" className="text-brand-gold hover:text-brand-gold-light underline underline-offset-2">
+            become a member
+          </Link>{' '}
+          to open every collection.
+        </p>
+      )}
+      {suggestion && !busy && !input && (
+        <div className="px-3 pb-2">
+          <button
+            type="button"
+            onClick={() => {
+              setInput(suggestion.draft);
+              inputRef.current?.focus();
+            }}
+            className="max-w-full truncate rounded-lg border border-brand-gold/25 bg-brand-gold/[0.08] px-3 py-1.5 text-xs text-brand-gold hover:bg-brand-gold/[0.14] transition-colors"
+          >
+            {suggestion.label}
+          </button>
+        </div>
+      )}
       <AllowanceLine allowance={allowance} />
       <form
         onSubmit={(e) => {
@@ -328,6 +426,7 @@ export function AssistantChat({
         className="flex gap-2 px-3 py-3 border-t border-brand-gold/[0.08] flex-shrink-0"
       >
         <input
+          ref={inputRef}
           value={input}
           onChange={(e) => setInput(e.target.value)}
           placeholder="Ask the archive…"

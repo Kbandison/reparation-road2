@@ -25,6 +25,7 @@ import { SourceImageLink, SourceLink } from '@/components/collection/source-imag
 import { PendingScan } from '@/components/collection/pending-scan';
 import { scanState, sourceImageLink } from '@/lib/collections/blur';
 import { getRecordTitle } from '@/lib/collections/helpers';
+import { announceToAssistant } from '@/lib/assistant/tips';
 
 interface RecordModalProps {
   collection: Collection;
@@ -216,6 +217,8 @@ export function RecordModal({
       // A pop-up opened from the record (e.g. Save to family tree) handles its
       // own keys, Escape included: it shouldn't page or close the record behind it.
       if (target?.closest('[data-slot="dialog-content"]')) return;
+      // The assistant floats over the record: Escape there closes nothing here.
+      if (target?.closest('[data-assistant-ui]')) return;
       // Arrow keys in a text box move the cursor, not the record.
       if (e.key !== 'Escape' && target && (target.isContentEditable || /^(input|textarea|select)$/i.test(target.tagName))) return;
       if (e.key === 'Escape') {
@@ -239,6 +242,19 @@ export function RecordModal({
       overrideData, hasPrev, hasNext, onPrev, onNext, hasPrevImage, hasNextImage, imageZoom,
     ]
   );
+
+  // Tell the assistant character a record is open, so it can offer to explain it.
+  const recordKey = String(activeRecord.slug || activeRecord.id);
+  const announcedTitle = getRecordTitle(activeRecord, activeCollection);
+  useEffect(() => {
+    announceToAssistant({
+      kind: 'record',
+      collectionSlug: activeCollection.slug,
+      collectionName: activeCollection.name,
+      recordKey,
+      title: announcedTitle,
+    });
+  }, [activeCollection.slug, activeCollection.name, recordKey, announcedTitle]);
 
   useEffect(() => {
     document.addEventListener('keydown', handleKeyDown);

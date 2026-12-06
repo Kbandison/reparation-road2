@@ -1,6 +1,7 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { SocialLinks } from '@/components/shared/social-links';
+import { ShowAssistantLink } from '@/components/assistant/show-assistant-link';
 import { NewsletterSignup } from '@/components/newsletter/newsletter-signup';
 
 const exploreLinks = [
@@ -106,7 +107,9 @@ export function Footer() {
           <p className="text-brand-muted text-sm">
             &copy; 2026 Reparation Road. All rights reserved.
           </p>
-          <div className="flex items-center gap-5 text-sm">
+          <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-sm">
+            {/* Only there for someone who hid the assistant character. */}
+            <ShowAssistantLink className="text-brand-gold hover:text-brand-gold-light transition-colors" />
             <Link href="/privacy" className="text-brand-muted hover:text-brand-cream transition-colors">
               Privacy Policy
             </Link>

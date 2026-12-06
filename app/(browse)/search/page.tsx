@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useCallback, useRef } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { Search, Loader2, Library, FolderOpen, FileText, ChevronDown } from 'lucide-react';
 import { Input } from '@/components/ui/input';
@@ -8,6 +8,7 @@ import { PageHeader } from '@/components/shared/page-header';
 import { RecordModal } from '@/components/collection/record-modal';
 import { snakeCaseToTitleCase } from '@/lib/utils/format';
 import { trackActivity, trackSearch } from '@/lib/hooks/use-activity';
+import { announceToAssistant } from '@/lib/assistant/tips';
 import { ResearchCommunity } from '@/components/research/research-community';
 import { MIN_SEARCH_LENGTH } from '@/lib/research/keys';
 import { EmptyState } from '@/components/shared/empty-state';
@@ -195,6 +196,12 @@ export default function SearchPage() {
     (results?.collections.length || 0) +
     (results?.subcollections.length || 0) +
     (results?.records.length || 0);
+
+  // A search that found nothing: the assistant character offers to try other spellings.
+  const emptyQuery = !loading && searched && totalGroups === 0 ? query.trim() : '';
+  useEffect(() => {
+    if (emptyQuery) announceToAssistant({ kind: 'empty-search', query: emptyQuery });
+  }, [emptyQuery]);
 
   return (
     <>

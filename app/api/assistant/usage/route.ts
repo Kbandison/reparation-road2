@@ -2,14 +2,20 @@ import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { isMissingSchema, MIGRATION_NEEDED } from '@/lib/ai/client';
-import { accountLevel, assistantAllowance } from '@/lib/ai/limits';
+import { accountLevel, assistantAllowance, visitorAllowance } from '@/lib/ai/limits';
+import { visitorAllowanceView } from '@/lib/assistant/visitor';
+import { requestIp } from '@/lib/newsletter';
 import type { AllowanceView } from '@/lib/assistant/types';
 
-// GET — how many assistant questions the signed-in user has used, and their caps.
-export async function GET() {
+// GET — how many assistant questions this person (or visitor) has used, and their caps.
+export async function GET(request: Request) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  // A visitor's allowance is counted against their IP address.
+  if (!user) {
+    const allowance = await visitorAllowance(createAdminClient(), requestIp(request) || 'unknown');
+    return NextResponse.json(visitorAllowanceView(allowance));
+  }
 
   const { data: profile } = await supabase.from('profiles').select('role, subscription_status').eq('id', user.id).single();
   try {

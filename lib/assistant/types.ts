@@ -21,15 +21,25 @@ export interface ChatMessage {
   parts: ChatPart[];
 }
 
-/** How much of the assistant someone has used, and their caps (null = no cap, for admins). */
+/**
+ * How much of the assistant someone has used, and their caps (null = no cap,
+ * for admins). A visitor (not signed in) has a daily cap only: month is null.
+ */
 export interface AllowanceView {
-  level: 'free' | 'member' | 'admin';
-  caps: { day: number; month: number } | null;
+  level: 'visitor' | 'free' | 'member' | 'admin';
+  caps: { day: number; month: number | null } | null;
   usedToday: number;
   usedMonth: number;
 }
 
-export type CapReason = 'day' | 'month' | 'budget';
+/** 'site' is the cap all visitors share. */
+export type CapReason = 'day' | 'month' | 'budget' | 'site';
+
+/** An earlier turn as a visitor's browser sends it back: visitors have no saved threads. */
+export interface VisitorTurn {
+  role: 'user' | 'assistant';
+  text: string;
+}
 
 /**
  * What POST /api/assistant/chat streams back, one JSON object per line.

@@ -1,36 +1,45 @@
 import type Anthropic from '@anthropic-ai/sdk';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { getAnthropic, toAiError } from '@/lib/ai/client';
-import type { AccountLevel, Allowance, Reservation } from '@/lib/ai/limits';
+import type { AccountLevel } from '@/lib/ai/limits';
 import { ASSISTANT_MODEL, addUsage, EMPTY_USAGE, type TokenUsage } from '@/lib/ai/models';
 import { failUsage, finishUsage } from '@/lib/ai/usage';
 import type { Profile } from '@/lib/types';
 import { closeTurn, plainText } from './history';
-import { ASSISTANT_INSTRUCTIONS, viewerNote } from './system-prompt';
-import { ASSISTANT_TOOLS, WEB_SEARCH, collectionsLoader, runAssistantTool } from './tools';
+import { ASSISTANT_INSTRUCTIONS, VISITOR_NOTE, viewerNote } from './system-prompt';
+import { ASSISTANT_TOOLS, VISITOR_TOOLS, WEB_SEARCH, collectionsLoader, runAssistantTool } from './tools';
 import type { AllowanceView, ChatEvent, ChatPart, StoredParts } from './types';
 
 // Server-only: one assistant answer, from the question to the saved reply.
 
 /** Claude calls per question. The last one has to answer in words. */
 const MAX_STEPS = 6;
+/** A visitor's questions are lookups: a search or two, then the answer. */
+const VISITOR_MAX_STEPS = 4;
 
-const view = (a: Allowance): AllowanceView => ({ level: a.level, caps: a.caps, usedToday: a.usedToday, usedMonth: a.usedMonth });
-
-export interface TurnInput {
-  admin: SupabaseClient;
-  /** The user's own client (their bookmarks and activity). */
-  userClient: SupabaseClient;
+/** The signed-in person an answer is for. */
+export interface TurnAccount {
+  /** Their own client (their bookmarks and activity). */
+  client: SupabaseClient;
   userId: string;
   profile: Pick<Profile, 'first_name' | 'email'> | null;
   level: AccountLevel;
+  /** Where the answer is saved. */
   threadId: string;
-  /** The question. Already saved as the thread's latest user message. */
+}
+
+export interface TurnInput {
+  admin: SupabaseClient;
+  /** Null for a visitor who isn't signed in: fewer tools, and nothing is saved. */
+  account: TurnAccount | null;
+  /** The question. For an account, already saved as the thread's latest user message. */
   text: string;
-  /** Earlier turns in the thread, as Messages API history. */
+  /** Earlier turns, as Messages API history. */
   history: Anthropic.MessageParam[];
-  /** The cap slot this answer was given (see reserveAssistantMessage). */
-  reservation: Extract<Reservation, { allowed: true }>;
+  /** The ai_usage row reserved for this answer (reserveAssistantMessage / reserveVisitorMessage). */
+  usageId: string;
+  /** Their allowance with this question counted. */
+  allowance: AllowanceView;
   /** The id the saved answer gets. */
   messageId: string;
   /** Aborts when the user leaves or presses stop. */
@@ -45,27 +54,27 @@ export interface TurnInput {
  */
 export async function runAssistantTurn({
   admin,
-  userClient,
-  userId,
-  profile,
-  level,
-  threadId,
+  account,
   text,
   history,
-  reservation,
+  usageId,
+  allowance,
   messageId,
   signal,
   send,
 }: TurnInput): Promise<void> {
-  const { usageId } = reservation;
   // What they asked to be remembered (save_research_goal). Missing before
   // research_community_migration.sql has run, which reads as "nothing saved".
-  const { data: memory } = await userClient.from('assistant_memory').select('research_goal').eq('user_id', userId).maybeSingle();
+  const memory = account
+    ? (await account.client.from('assistant_memory').select('research_goal').eq('user_id', account.userId).maybeSingle()).data
+    : null;
   const system: Anthropic.TextBlockParam[] = [
     // Cached: the same for every user and turn.
     { type: 'text', text: ASSISTANT_INSTRUCTIONS, cache_control: { type: 'ephemeral' } },
-    { type: 'text', text: viewerNote(profile, level, memory?.research_goal ?? null) },
+    { type: 'text', text: account ? viewerNote(account.profile, account.level, memory?.research_goal ?? null) : VISITOR_NOTE },
   ];
+  const tools = account ? ASSISTANT_TOOLS : VISITOR_TOOLS;
+  const maxSteps = account ? MAX_STEPS : VISITOR_MAX_STEPS;
   const messages: Anthropic.MessageParam[] = [...history, { role: 'user', content: text }];
   let turn: Anthropic.MessageParam[] = [];
   const ui: ChatPart[] = [];
@@ -74,25 +83,24 @@ export async function runAssistantTurn({
   let webSearches = 0;
   const ctx = {
     admin,
-    userClient,
-    userId,
+    account: account && { client: account.client, userId: account.userId },
     // Admins see every collection, like members.
-    viewer: { signedIn: true, member: level !== 'free' },
+    viewer: account ? { signedIn: true, member: account.level !== 'free' } : { signedIn: false, member: false },
   };
   const collections = collectionsLoader(admin);
   let failure: string | null = null;
 
   send({ type: 'start', messageId });
   try {
-    for (; steps < MAX_STEPS; ) {
-      const last = steps === MAX_STEPS - 1;
+    for (; steps < maxSteps; ) {
+      const last = steps === maxSteps - 1;
       steps++;
       const call = getAnthropic().messages.stream(
         {
           model: ASSISTANT_MODEL,
-          max_tokens: 16_000,
+          max_tokens: account ? 16_000 : 4_000,
           system,
-          tools: ASSISTANT_TOOLS,
+          tools,
           messages,
           // Conversational lookups: medium effort answers well and costs less.
           output_config: { effort: 'medium' },
@@ -175,27 +183,30 @@ export async function runAssistantTurn({
 
   // Log what it cost. A message that produced nothing doesn't count against the user.
   const answered = plainText(ui).length > 0;
-  const meta = { thread_id: threadId, steps, tools: ui.filter((p) => p.type === 'tool').length, web_searches: webSearches };
-  if (failure && !answered) await failUsage(admin, usageId, { model: ASSISTANT_MODEL, usage, error: failure, webSearches });
+  // Visitor rows have no user, so the flag is how the usage page tells them apart.
+  const who = account ? { thread_id: account.threadId } : { visitor: true };
+  const meta = { ...who, steps, tools: ui.filter((p) => p.type === 'tool').length, web_searches: webSearches };
+  if (failure && !answered) await failUsage(admin, usageId, { model: ASSISTANT_MODEL, usage, error: failure, webSearches, meta: who });
   else await finishUsage(admin, usageId, { model: ASSISTANT_MODEL, usage, meta, webSearches });
 
-  if (ui.length > 0) {
-    turn = closeTurn(turn);
-    const parts: StoredParts = { v: 2, ui, api: turn };
-    await admin.from('assistant_messages').insert({ id: messageId, thread_id: threadId, role: 'assistant', content: plainText(ui), parts });
+  // A visitor's conversation lives in their browser only.
+  if (account) {
+    if (ui.length > 0) {
+      turn = closeTurn(turn);
+      const parts: StoredParts = { v: 2, ui, api: turn };
+      await admin.from('assistant_messages').insert({ id: messageId, thread_id: account.threadId, role: 'assistant', content: plainText(ui), parts });
+    }
+    await admin.from('assistant_threads').update({ updated_at: new Date().toISOString() }).eq('id', account.threadId);
   }
-  await admin.from('assistant_threads').update({ updated_at: new Date().toISOString() }).eq('id', threadId);
 
   if (failure && failure !== 'stopped') {
     send({ type: 'error', message: answered ? `The answer was cut short: ${failure}` : failure });
   }
-  const counted = !(failure && !answered);
+  // An account gets a question that produced nothing back. A visitor's cap is
+  // a rate limit, which counts attempts, so theirs stands.
+  const refund = account && failure && !answered ? 1 : 0;
   send({
     type: 'done',
-    allowance: view({
-      ...reservation,
-      usedToday: reservation.usedToday - (counted ? 0 : 1),
-      usedMonth: reservation.usedMonth - (counted ? 0 : 1),
-    }),
+    allowance: { ...allowance, usedToday: allowance.usedToday - refund, usedMonth: allowance.usedMonth - refund },
   });
 }

@@ -11,6 +11,7 @@ import { AiBudgetMeter } from './ai-budget-meter';
 interface Limits {
   free: { day: number; month: number };
   member: { day: number; month: number };
+  visitor: { day: number; site_day: number };
   monthly_budget_usd: number;
   assistant_pause_usd: number;
 }
@@ -147,6 +148,17 @@ export function AiUsagePanel() {
             <legend className="px-1 text-sm text-brand-cream">Members and donors</legend>
             <NumberField label="Per day" value={limits.member.day} onChange={(n) => set({ member: { ...limits.member, day: n } })} />
             <NumberField label="Per month" value={limits.member.month} onChange={(n) => set({ member: { ...limits.member, month: n } })} />
+          </fieldset>
+          <fieldset className="space-y-3 rounded-xl border border-brand-gold/[0.08] p-4 sm:col-span-2">
+            <legend className="px-1 text-sm text-brand-cream">Visitors (not signed in)</legend>
+            <p className="text-xs text-brand-muted">
+              Visitors only get links to records, never their contents. Their questions are counted by IP address over 24
+              hours. Set &ldquo;Per visitor&rdquo; to 0 to make the assistant sign-in only.
+            </p>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <NumberField label="Per visitor, per day" value={limits.visitor.day} onChange={(n) => set({ visitor: { ...limits.visitor, day: n } })} />
+              <NumberField label="All visitors together, per day" value={limits.visitor.site_day} onChange={(n) => set({ visitor: { ...limits.visitor, site_day: n } })} />
+            </div>
           </fieldset>
           <NumberField label="Monthly AI budget" prefix="$" step={10} value={limits.monthly_budget_usd} onChange={(n) => set({ monthly_budget_usd: n })} />
           <NumberField label="Pause the assistant at" prefix="$" step={10} value={limits.assistant_pause_usd} onChange={(n) => set({ assistant_pause_usd: n })} />

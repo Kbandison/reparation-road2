@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { Profile } from '@/lib/types';
 import { AiError, isMissingSchema } from './client';
 import { ASSISTANT_MODEL } from './models';
+import { checkRateLimit, peekRateLimit } from '@/lib/rate-limit';
 import { totalSpendThisMonth } from './usage';
 
 // Server-only: reads app_settings and reserves usage with the service-role client.
@@ -12,6 +13,12 @@ const CapSchema = z.object({ day: z.number().int().min(0), month: z.number().int
 export const AiLimitsSchema = z.object({
   free: CapSchema,
   member: CapSchema,
+  /**
+   * People who aren't signed in. day is per visitor (by IP address); site_day
+   * is every visitor together, so a crowd or a botnet can't run up the bill.
+   * 0 for day turns the visitor assistant off.
+   */
+  visitor: z.object({ day: z.number().int().min(0), site_day: z.number().int().min(0) }),
   /** Total AI spend allowed per calendar month (UTC), every feature together. */
   monthly_budget_usd: z.number().min(0),
   /** Spend at which the assistant pauses for everyone but admins, leaving room for admin work. */
@@ -24,6 +31,9 @@ export type AiLimits = z.infer<typeof AiLimitsSchema>;
 export const DEFAULT_AI_LIMITS: AiLimits = {
   free: { day: 10, month: 50 },
   member: { day: 40, month: 400 },
+  // Kevin, 2026-12-06: visitors may ask, on a small cap. At about a cent a
+  // question, 300 a day is at most ~$3 a day.
+  visitor: { day: 3, site_day: 300 },
   monthly_budget_usd: 500,
   assistant_pause_usd: 450,
 };
@@ -97,6 +107,68 @@ export async function assistantAllowance(admin: SupabaseClient, userId: string, 
   if (usage.error) throw new Error(`Couldn't read AI usage: ${usage.error.message}`);
   const row = (usage.data as { used_today: number; used_month: number }[])[0] ?? { used_today: 0, used_month: 0 };
   return { level, caps: capsFor(level, limits), usedToday: row.used_today, usedMonth: row.used_month };
+}
+
+/* -------------------------------------------------------------------------- */
+/* Visitors (not signed in)                                                    */
+/* -------------------------------------------------------------------------- */
+
+// A visitor has no account to count against, so their cap is a rate limit on
+// their IP address (lib/rate-limit.ts, counted in Postgres). The window is 24
+// hours from their first question rather than a calendar day.
+const VISITOR_WINDOW = 24 * 60 * 60;
+const visitorKey = (ip: string) => `assistant-visitor:ip:${ip}`;
+const VISITOR_SITE_KEY = 'assistant-visitor:all';
+
+export interface VisitorAllowance {
+  day: number;
+  usedToday: number;
+  /** Seconds until their window starts over. */
+  retryAfter: number;
+}
+
+export type VisitorReservation =
+  | ({ allowed: true; usageId: string } & VisitorAllowance)
+  /** 'day' is this visitor's cap; 'site' is all visitors together; 'budget' the month's AI spend. */
+  | ({ allowed: false; reason: 'day' | 'site' | 'budget' } & VisitorAllowance);
+
+/**
+ * Claims one assistant message for a visitor: the month's budget first, then
+ * their own daily cap, then the cap all visitors share. Their own cap is
+ * counted before the shared one so that someone over their cap can't use up
+ * everyone else's by hammering the endpoint.
+ */
+export async function reserveVisitorMessage(admin: SupabaseClient, ip: string): Promise<VisitorReservation> {
+  const limits = await getAiLimits(admin);
+  const { day, site_day } = limits.visitor;
+  const refused = (reason: 'day' | 'site' | 'budget', usedToday: number, retryAfter = 0): VisitorReservation => ({
+    allowed: false, reason, day, usedToday, retryAfter,
+  });
+
+  // Throws if the usage tables can't be read: a visitor never asks unmetered.
+  if ((await totalSpendThisMonth(admin)) >= limits.assistant_pause_usd) return refused('budget', 0);
+
+  const own = await checkRateLimit(visitorKey(ip), day, VISITOR_WINDOW);
+  if (!own.allowed) return refused('day', day, own.retryAfter);
+  const usedToday = day - own.remaining;
+  const site = await checkRateLimit(VISITOR_SITE_KEY, site_day, VISITOR_WINDOW);
+  if (!site.allowed) return refused('site', usedToday, site.retryAfter);
+
+  // The row that finishUsage fills in with the real cost. No user to attach it to.
+  const { data, error } = await admin
+    .from('ai_usage')
+    .insert({ user_id: null, feature: 'assistant', model: ASSISTANT_MODEL, status: 'pending', meta: { visitor: true } })
+    .select('id')
+    .single();
+  if (error || !data) throw new Error(`Couldn't check AI usage: ${error?.message ?? 'no row'}`);
+  return { allowed: true, usageId: data.id as string, day, usedToday, retryAfter: own.retryAfter };
+}
+
+/** What a visitor has left, without counting a question. */
+export async function visitorAllowance(admin: SupabaseClient, ip: string): Promise<VisitorAllowance> {
+  const { day } = (await getAiLimits(admin)).visitor;
+  const own = await peekRateLimit(visitorKey(ip), day, VISITOR_WINDOW);
+  return { day, usedToday: day - own.remaining, retryAfter: own.retryAfter };
 }
 
 /**

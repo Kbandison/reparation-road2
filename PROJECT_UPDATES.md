@@ -2,6 +2,29 @@
 
 Newest first. Each entry records when it happened (UTC), what changed, and what comes next.
 
+## 2026-12-06T18:40Z: The assistant gets a character, tips, and a visitor mode (branch `ai-features`)
+
+Kevin asked for the AI to be a pop-up helper in the spirit of the old office assistants. The chat bubble became a character; not on the live site.
+
+**Minor updates**
+- **Character:** a magnifying glass with eyes, drawn in code (`components/assistant/assistant-character.tsx`). It floats and blinks, and its eyes scan while an answer is being written. Motion stops for reduced-motion settings.
+- **Tips:** written, not generated, so they cost nothing (`lib/assistant/tips.ts`). Three of them: a record is opened, a search finds nothing, a collection page is opened. Each kind shows once per browser session, goes away after 15 seconds, and "Don't show tips" turns them off for good. Taking one up puts a question in the chat box; the reader still presses send.
+- **Move and hide:** the character can be dragged anywhere and stays there; the chat opens beside it. It can be hidden entirely, and "Show research assistant" appears in the footer and the dashboard sidebar to bring it back.
+- **Phones:** no speech bubbles. A dot on the character means a tip is waiting, and it shows as a one-tap suggestion inside the full-screen chat.
+- **Visitors (not signed in)** can now ask real questions, on Kevin's decision: 3 a day per visitor, 300 a day for all visitors together, both editable in Admin → AI Usage (0 per visitor = sign-in only). They get record titles and links only, never fields, matched text or transcriptions; members-only matches are a count and a link to the collection. No record detail, related records, web search or saved history. Every answer carries a line about a free account or membership.
+- Visitor questions pass Vercel BotID, are counted by IP address through the existing rate limiter, and stop at the same pause point as everyone else's. **No new SQL.**
+- The chat code now downloads only when someone opens it, since the character is on every page.
+- Members-only rows in search results inside the chat link to Membership.
+
+**Not done**
+- Visitor spend shows inside "Research assistant" on the AI Usage page, not on its own line (that needs a database change).
+- Signed-in behavior was type-checked and built but not clicked through with a real login in this session. The visitor path, tips, drag, hide and phone layout were tested in a browser.
+
+**Next actions**
+- Kevin: look at it on the preview, signed in and signed out.
+- Decide whether the character needs real illustrated art, and a name.
+- Merge to main when approved (separate decision).
+
 ## 2026-11-15T20:04Z: Research activity between members, outside searches, and a fuller assistant (branch `ai-features`)
 
 The client asked for the site to use what people look at to suggest records, to show when other users are researching the same thing, and for the AI to act as a research assistant. Built on `ai-features`; not on the live site.

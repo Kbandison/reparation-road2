@@ -72,11 +72,11 @@ export async function finishUsage(
 export async function failUsage(
   admin: SupabaseClient,
   usageId: string,
-  entry: { model: string; usage: TokenUsage; error: string; webSearches?: number },
+  entry: { model: string; usage: TokenUsage; error: string; webSearches?: number; meta?: Record<string, unknown> },
 ): Promise<void> {
   const { error } = await admin
     .from('ai_usage')
-    .update({ status: 'failed', meta: { error: entry.error }, ...usageColumns(entry.model, entry.usage, false, entry.webSearches) })
+    .update({ status: 'failed', meta: { ...entry.meta, error: entry.error }, ...usageColumns(entry.model, entry.usage, false, entry.webSearches) })
     .eq('id', usageId);
   if (error) console.error('[ai-usage] could not release', usageId, error.message);
 }

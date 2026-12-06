@@ -20,9 +20,9 @@ export async function MainNavServer() {
   return (
     <>
       <MainNav profile={profile} />
-      {/* The research assistant, for signed-in users only. Mounted here because
-          this already looks up the user on every page. */}
-      {profile && <AssistantBubble />}
+      {/* The research assistant's character, on every page. Mounted here because
+          this already looks up the user: visitors get a smaller assistant. */}
+      <AssistantBubble signedIn={profile !== null} />
     </>
   );
 }
