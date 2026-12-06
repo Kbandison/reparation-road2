@@ -7,7 +7,7 @@ Newest first. Each entry records when it happened (UTC), what changed, and what 
 Kevin asked for the AI to be a pop-up helper in the spirit of the old office assistants. The chat bubble became a character; not on the live site.
 
 **Minor updates**
-- **Character:** a magnifying glass with eyes, drawn in code (`components/assistant/assistant-character.tsx`). It floats and blinks, and its eyes scan while an answer is being written. Motion stops for reduced-motion settings.
+- **Character:** a plain magnifying glass, drawn in code (`components/assistant/assistant-character.tsx`). No face: Kevin had the eyes and smile removed after seeing the preview. It floats, and the glint on its lens circles while an answer is being written. Motion stops for reduced-motion settings.
 - **Tips:** written, not generated, so they cost nothing (`lib/assistant/tips.ts`). Three of them: a record is opened, a search finds nothing, a collection page is opened. Each kind shows once per browser session, goes away after 15 seconds, and "Don't show tips" turns them off for good. Pressing a tip's button opens the chat and asks its question.
 - **Explain this record** (the button on a record) now opens the pop-up over the record and asks straight away, instead of going to the assistant page with the question typed in. Kevin's call after trying the preview. It works even if the character is hidden.
 - **Greeting:** four seconds after the site is opened the character introduces itself and says what to ask it, once per browser session. Its button opens the chat without asking anything, so it never spends a question. Wording is in `welcomeTip` (`lib/assistant/tips.ts`), one version for visitors and one for signed-in people.
