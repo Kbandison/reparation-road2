@@ -10,8 +10,10 @@ interface AssistantTipProps {
   align: 'left' | 'right';
   /** Open under the character instead of over it (when it sits near the top). */
   below?: boolean;
-  /** They took the tip up: put its question in the chat box. */
+  /** They took the tip up: ask its question. */
   onDraft: (draft: string) => void;
+  /** They took up a tip that only invites a question: open the chat. */
+  onOpen: () => void;
   onDismiss: () => void;
   /** "Don't show tips" — sticks until they turn them back on. */
   onTurnOff: () => void;
@@ -22,7 +24,8 @@ interface AssistantTipProps {
  * screens, where it would cover the page); phones get a dot on the character
  * and the same suggestion inside the chat.
  */
-export function AssistantTip({ tip, align, below = false, onDraft, onDismiss, onTurnOff }: AssistantTipProps) {
+export function AssistantTip({ tip, align, below = false, onDraft, onOpen, onDismiss, onTurnOff }: AssistantTipProps) {
+  const { action } = tip;
   const actionClass =
     'inline-flex items-center rounded-lg bg-brand-gold px-2.5 py-1.5 text-xs font-medium text-brand-bg hover:bg-brand-gold-light transition-colors';
   return (
@@ -42,13 +45,13 @@ export function AssistantTip({ tip, align, below = false, onDraft, onDismiss, on
       </button>
       <p className="pr-5 text-[13px] leading-snug text-brand-cream">{tip.message}</p>
       <div className="mt-2.5 flex items-center justify-between gap-2">
-        {'href' in tip.action ? (
-          <Link href={tip.action.href} onClick={onDismiss} className={actionClass}>
-            {tip.action.label}
+        {'href' in action ? (
+          <Link href={action.href} onClick={onDismiss} className={actionClass}>
+            {action.label}
           </Link>
         ) : (
-          <button type="button" onClick={() => onDraft((tip.action as { draft: string }).draft)} className={actionClass}>
-            {tip.action.label}
+          <button type="button" onClick={() => ('draft' in action ? onDraft(action.draft) : onOpen())} className={actionClass}>
+            {action.label}
           </button>
         )}
         <button type="button" onClick={onTurnOff} className="text-[11px] text-brand-muted hover:text-brand-cream underline underline-offset-2">

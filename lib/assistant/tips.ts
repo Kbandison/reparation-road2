@@ -6,13 +6,13 @@
  * Safe to import from client components.
  */
 
-export type TipKind = 'record' | 'collection' | 'empty-search';
+export type TipKind = 'welcome' | 'record' | 'collection' | 'empty-search';
 
 export interface Tip {
   kind: TipKind;
   message: string;
-  /** What the button does: ask the assistant this question, or go somewhere. */
-  action: { label: string; draft: string } | { label: string; href: string };
+  /** What the button does: ask the assistant this question, go somewhere, or just open the chat. */
+  action: { label: string; draft: string } | { label: string; href: string } | { label: string; open: true };
 }
 
 /** What a page tells the character about itself (see announceToAssistant). */
@@ -85,6 +85,21 @@ export function tipForContext(context: AssistantContext, signedIn: boolean): Tip
   };
 }
 
+/**
+ * What the character says when the site is first opened: who it is and what
+ * to ask it. Its button only opens the chat, so the greeting never spends one
+ * of the reader's questions.
+ */
+export function welcomeTip(signedIn: boolean): Tip {
+  return {
+    kind: 'welcome',
+    message: signedIn
+      ? "Welcome back to Reparation Road. I'm the Research Assistant. Ask me to find a name, explain a record, or suggest where to look next."
+      : "Welcome to Reparation Road. I'm the Research Assistant. Ask me to find a name in the archive or point you to the right collection.",
+    action: { label: 'Ask a question', open: true },
+  };
+}
+
 const COLLECTION_PAGE = /^\/collection\/([^/]+)\/?$/;
 
 /** The tip a page earns just by being opened, if any. */
@@ -106,13 +121,22 @@ const SEEN_KEY = 'rr-assistant-tips-seen';
  * Returns false if this kind was already shown.
  */
 export function claimTip(kind: TipKind): boolean {
+  if (hasSeenTip(kind)) return false;
   try {
     const seen = JSON.parse(sessionStorage.getItem(SEEN_KEY) ?? '[]') as string[];
-    if (seen.includes(kind)) return false;
     sessionStorage.setItem(SEEN_KEY, JSON.stringify([...seen, kind]));
     return true;
   } catch {
-    // No session storage: better silent than repeating on every page.
     return false;
+  }
+}
+
+/** Whether this kind of tip was already shown this session. */
+export function hasSeenTip(kind: TipKind): boolean {
+  try {
+    return (JSON.parse(sessionStorage.getItem(SEEN_KEY) ?? '[]') as string[]).includes(kind);
+  } catch {
+    // No session storage: better silent than repeating on every page.
+    return true;
   }
 }

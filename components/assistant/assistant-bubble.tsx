@@ -270,6 +270,10 @@ export function AssistantBubble({ signedIn }: { signedIn: boolean }) {
               align={onRight ? 'right' : 'left'}
               below={nearTop}
               onDraft={takeUpTip}
+              onOpen={() => {
+                dismiss();
+                openChat();
+              }}
               onDismiss={dismiss}
               onTurnOff={() => {
                 dismiss();
