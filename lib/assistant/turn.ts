@@ -6,6 +6,7 @@ import { ASSISTANT_MODEL, addUsage, EMPTY_USAGE, type TokenUsage } from '@/lib/a
 import { failUsage, finishUsage } from '@/lib/ai/usage';
 import type { Profile } from '@/lib/types';
 import { closeTurn, plainText } from './history';
+import { citationMark } from './sources';
 import { ASSISTANT_INSTRUCTIONS, VISITOR_NOTE, viewerNote } from './system-prompt';
 import { ASSISTANT_TOOLS, VISITOR_TOOLS, WEB_SEARCH, collectionsLoader, runAssistantTool } from './tools';
 import type { AllowanceView, ChatEvent, ChatPart, StoredParts } from './types';
@@ -112,13 +113,22 @@ export async function runAssistantTurn({
       );
 
       let textPart: Extract<ChatPart, { type: 'text' }> | null = null;
-      call.on('text', (delta) => {
+      const say = (delta: string) => {
         if (!textPart) {
           textPart = { type: 'text', text: '' };
           ui.push(textPart);
         }
         textPart.text += delta;
         send({ type: 'text', text: delta });
+      };
+      call.on('text', say);
+      // A passage Claude took from a web page arrives as a text block carrying
+      // its citations. Mark the end of it with each page it cites, so the chat
+      // can number the passage against its sources (lib/assistant/sources.ts).
+      call.on('contentBlock', (block) => {
+        if (block.type !== 'text' || !block.citations?.length) return;
+        const pages = new Set(block.citations.flatMap((c) => (c.type === 'web_search_result_location' ? [c.url] : [])));
+        for (const url of pages) say(citationMark(url));
       });
 
       const message = await call.finalMessage();

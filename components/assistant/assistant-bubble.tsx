@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -54,6 +54,8 @@ function rememberedThreadId(): string {
 const headerButton = 'p-1.5 rounded-lg hover:bg-brand-card text-brand-muted hover:text-brand-gold transition-colors';
 
 interface PanelHeaderProps {
+  /** The "sources used" button, shown beside the name once there are any. */
+  sourcesButton: ReactNode;
   /** Null for a visitor: there is no saved thread to open in full view. */
   threadId: string | null;
   tipsOff: boolean;
@@ -62,13 +64,16 @@ interface PanelHeaderProps {
   onClose: () => void;
 }
 
-function PanelHeader({ threadId, tipsOff, onNewChat, onHide, onClose }: PanelHeaderProps) {
+function PanelHeader({ sourcesButton, threadId, tipsOff, onNewChat, onHide, onClose }: PanelHeaderProps) {
   const TipsIcon = tipsOff ? LightbulbOff : Lightbulb;
   const tipsLabel = tipsOff ? 'Turn tips on' : 'Turn tips off';
   return (
     <header className="flex items-center justify-between px-4 py-3 border-b border-brand-gold/[0.08] flex-shrink-0">
       <div className="min-w-0">
-        <p className="font-display text-sm font-semibold text-brand-cream">Research Assistant</p>
+        <p className="flex items-center gap-2 font-display text-sm font-semibold text-brand-cream">
+          Research Assistant
+          {sourcesButton}
+        </p>
         <p className="text-[11px] text-brand-muted truncate">Reparation Road archive</p>
       </div>
       <div className="flex items-center gap-1 flex-shrink-0">
@@ -350,15 +355,16 @@ export function AssistantBubble({ signedIn }: { signedIn: boolean }) {
               incomingQuestion={question}
               suggestion={suggestion && suggestion.path === pathname ? suggestion : null}
               onBusyChange={setBusy}
-              header={
+              header={(sourcesButton) => (
                 <PanelHeader
+                  sourcesButton={sourcesButton}
                   threadId={signedIn ? threadId : null}
                   tipsOff={prefs.tipsOff}
                   onNewChat={handleNewChat}
                   onHide={hide}
                   onClose={() => setOpen(false)}
                 />
-              }
+              )}
             />
           ) : (
             <PanelLoading />

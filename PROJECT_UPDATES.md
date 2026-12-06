@@ -2,6 +2,25 @@
 
 Newest first. Each entry records when it happened (UTC), what changed, and what comes next.
 
+## 2026-12-06T21:30Z: Sources under every assistant answer (branch `ai-features`)
+
+Kevin asked whether "Explain this record" pulls from the internet, and for a references bar like a search engine's. It usually doesn't: an explanation is the record plus the model's own background knowledge, with a web search only now and then.
+
+**Minor updates**
+- **Sources bar** under every answer: numbered chips, and the full list on a click. A source is a record or collection the assistant read in full, or anything the answer links. The list is worked out from what the tools returned and what the answer linked (`lib/assistant/sources.ts`), never from the model's say-so.
+- **Numbered markers** beside each link in the answer, matching the bar.
+- **"Search the internet for references"** on the latest answer, for signed-in people. It is opt-in: it asks the assistant to find outside pages for that answer, which uses one question and up to three 1¢ searches. Outside pages are labelled "outside the archive, not verified".
+- **Sources-used button** beside the assistant's name, with a count, opening every source in the conversation.
+- The bar says plainly that general historical background comes from the assistant and has no source.
+- Web answers sometimes come back with HTML links; they're converted so they render and count as sources.
+
+**Not done**
+- The web path (the internet button, outside sources in the bar) was checked against the live API from a script and by unit-checking the numbering, not clicked through signed in.
+- The API's built-in web citations came back empty in testing, so outside sources rely on the links the assistant writes. The code picks the built-in ones up if they appear.
+
+**Next actions**
+- Kevin: try Explain this record, then the internet button, signed in on the preview.
+
 ## 2026-12-06T18:40Z: The assistant gets a character, tips, and a visitor mode (branch `ai-features`)
 
 Kevin asked for the AI to be a pop-up helper in the spirit of the old office assistants. The chat bubble became a character; not on the live site.

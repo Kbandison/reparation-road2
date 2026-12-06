@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -15,6 +15,8 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import { ToolResult } from '@/components/assistant/tool-result';
+import { SourceList, SourcesBar, SourcesButton } from '@/components/assistant/sources-bar';
+import { CITE_MARK, conversationSources, normalizeLinks, sourceKey, sourceNumbers, sourcesFor, type Source } from '@/lib/assistant/sources';
 
 const STARTER_PROMPTS = [
   'Find someone in the archive by name',
@@ -85,7 +87,18 @@ function ToolCard({ part }: { part: ToolPart }) {
   );
 }
 
-function MarkdownText({ text }: { text: string }) {
+/** What the "Search the internet for references" button asks. */
+const FIND_REFERENCES =
+  'Search the internet for outside references that support or add to your last answer, and cite each page you use.';
+
+const NO_NUMBERS = new Map<string, number>();
+const NO_SOURCES: Source[] = [];
+
+/**
+ * @param numbers each source's number by address (lib/assistant/sources.ts);
+ *   a link to a source gets its number beside it, like a footnote.
+ */
+function MarkdownText({ text, numbers = NO_NUMBERS }: { text: string; numbers?: Map<string, number> }) {
   return (
     <ReactMarkdown
       remarkPlugins={[remarkGfm]}
@@ -96,21 +109,36 @@ function MarkdownText({ text }: { text: string }) {
         a: ({ href, children }) => {
           if (!href) return <>{children}</>;
           const isInternal = href.startsWith('/') && !href.startsWith('//');
+          const key = sourceKey(href);
+          const number = key ? numbers.get(key) : undefined;
+          const marker = number ? (
+            <sup className="ml-0.5 rounded bg-brand-gold/15 px-1 text-[9px] font-semibold text-brand-gold no-underline">{number}</sup>
+          ) : null;
+          const external = { target: '_blank', rel: 'noopener noreferrer' };
+          // A web citation the server marked: only its number shows, linked to the page.
+          if (children === CITE_MARK) {
+            return marker ? (
+              <a href={href} {...external} aria-label={`Source ${number}`} className="no-underline">
+                {marker}
+              </a>
+            ) : null;
+          }
           const className =
             'text-brand-gold hover:text-brand-gold-light underline underline-offset-2 decoration-brand-gold/40 hover:decoration-brand-gold break-words';
           return isInternal ? (
-            <Link href={href} className={className}>
-              {children}
-            </Link>
+            <>
+              <Link href={href} className={className}>
+                {children}
+              </Link>
+              {marker}
+            </>
           ) : (
-            <a
-              href={href}
-              target="_blank"
-              rel="noopener noreferrer"
-              className={className}
-            >
-              {children}
-            </a>
+            <>
+              <a href={href} {...external} className={className}>
+                {children}
+              </a>
+              {marker}
+            </>
           );
         },
         ul: ({ children }) => (
@@ -161,13 +189,22 @@ function MarkdownText({ text }: { text: string }) {
         hr: () => <hr className="border-brand-gold/[0.08] my-2" />,
       }}
     >
-      {text}
+      {normalizeLinks(text)}
     </ReactMarkdown>
   );
 }
 
-function MessageBubble({ message }: { message: ChatMessage }) {
+interface MessageBubbleProps {
+  message: ChatMessage;
+  /** The answer's sources (empty for the user's own messages). */
+  sources: Source[];
+  /** Set on the latest answer when outside references can still be looked for. */
+  onSearchWeb?: () => void;
+}
+
+function MessageBubble({ message, sources, onSearchWeb }: MessageBubbleProps) {
   const isUser = message.role === 'user';
+  const numbers = useMemo(() => sourceNumbers(sources), [sources]);
   const renderable = message.parts.filter((p) => (p.type === 'text' && p.text.length > 0) || p.type === 'tool');
   if (renderable.length === 0) return null;
   return (
@@ -184,12 +221,13 @@ function MessageBubble({ message }: { message: ChatMessage }) {
                     : 'bg-brand-card text-brand-cream border border-brand-gold/[0.06]'
                 }`}
               >
-                {isUser ? part.text : <MarkdownText text={part.text} />}
+                {isUser ? part.text : <MarkdownText text={part.text} numbers={numbers} />}
               </div>
             );
           }
           return <ToolCard key={part.id} part={part} />;
         })}
+        {!isUser && <SourcesBar sources={sources} onSearchWeb={onSearchWeb} />}
       </div>
     </div>
   );
@@ -235,8 +273,11 @@ interface AssistantChatProps {
   visitor?: boolean;
   /** Tells the caller when an answer is being written (the character "reads"). */
   onBusyChange?: (busy: boolean) => void;
-  /** Header slot — caller renders bubble controls / page title etc. */
-  header?: ReactNode;
+  /**
+   * Header slot — caller renders bubble controls / page title etc. Given as a
+   * function, it receives the "sources used" button to place beside the title.
+   */
+  header?: ReactNode | ((sourcesButton: ReactNode) => ReactNode);
   /** Override for the empty-state copy when there's no chat history yet. */
   emptyHint?: ReactNode;
   /** Extra classes on the outer container. */
@@ -278,6 +319,15 @@ export function AssistantChat({
     onFinish,
   });
 
+  // Each answer's sources, worked out once per change to the conversation.
+  const sourcesByMessage = useMemo(
+    () => new Map(messages.filter((m) => m.role === 'assistant').map((m) => [m.id, sourcesFor(m.parts)])),
+    [messages],
+  );
+  const allSources = useMemo(() => conversationSources([...sourcesByMessage.values()]), [sourcesByMessage]);
+  const [showSources, setShowSources] = useState(false);
+  const sourcesButton = <SourcesButton count={allSources.length} open={showSources} onToggle={() => setShowSources((s) => !s)} />;
+
   const scrollerRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = scrollerRef.current;
@@ -312,8 +362,20 @@ export function AssistantChat({
   }, [busy, onBusyChange]);
 
   return (
-    <div className={`flex flex-col flex-1 min-h-0 ${className ?? ''}`}>
-      {header}
+    <div className={`relative flex flex-col flex-1 min-h-0 ${className ?? ''}`}>
+      {typeof header === 'function' ? header(sourcesButton) : header}
+      {/* No header slot to put it in (the full-page view): its own slim row. */}
+      {header === undefined && allSources.length > 0 && (
+        <div className="flex items-center gap-2 px-4 pt-2 text-[11px] text-brand-muted">Sources used {sourcesButton}</div>
+      )}
+      {showSources && allSources.length > 0 && (
+        <div className="mx-3 mt-2 max-h-56 flex-shrink-0 overflow-y-auto rounded-xl border border-brand-gold/20 bg-brand-card p-2 shadow-lg">
+          <p className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-wide text-brand-muted">
+            Sources used in this conversation
+          </p>
+          <SourceList sources={allSources} numbered={false} />
+        </div>
+      )}
 
       <div
         ref={scrollerRef}
@@ -358,7 +420,21 @@ export function AssistantChat({
             </div>
           </div>
         ) : (
-          messages.map((m) => <MessageBubble key={m.id} message={m} />)
+          messages.map((m, i) => {
+            const sources = sourcesByMessage.get(m.id) ?? NO_SOURCES;
+            // Outside references are offered once: on the latest answer, to
+            // signed-in people (visitors have no web search), if it has none yet.
+            const canSearchWeb =
+              !visitor && !busy && m.role === 'assistant' && i === messages.length - 1 && !sources.some((s) => s.kind === 'web');
+            return (
+              <MessageBubble
+                key={m.id}
+                message={m}
+                sources={sources}
+                onSearchWeb={canSearchWeb ? () => void sendMessage(FIND_REFERENCES) : undefined}
+              />
+            );
+          })
         )}
         {status === 'submitted' && (
           <div className="flex items-center gap-2 px-1 text-xs text-brand-muted">
