@@ -29,7 +29,7 @@ const AssistantChat = dynamic(() => import('@/components/assistant/assistant-cha
 
 const STORAGE_KEY = 'rr-assistant-thread-id';
 /** The character's width and height, in px. */
-const SIZE = 56;
+const SIZE = 72;
 const DEFAULT_POSITION: CornerPosition = { right: 24, bottom: 24 };
 /** Gap between the character and the chat panel. */
 const PANEL_GAP = 12;
