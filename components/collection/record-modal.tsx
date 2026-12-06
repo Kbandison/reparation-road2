@@ -3,7 +3,6 @@
 import { useEffect, useCallback, useState, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import Image from 'next/image';
-import Link from 'next/link';
 import { X, ChevronLeft, ChevronRight, ArrowLeft, Loader2, Sparkles, ZoomIn, ExternalLink } from 'lucide-react';
 import type { Collection, CollectionRecord } from '@/lib/types';
 import { buildImageUrl, isPdfPath } from '@/lib/collections/helpers';
@@ -18,14 +17,14 @@ import { RecordCitation } from '@/components/collection/record-citation';
 import { RecordTimeTracker } from '@/components/research/record-time-tracker';
 import { ResearchCommunity } from '@/components/research/research-community';
 import { SearchElsewhere } from '@/components/research/search-elsewhere';
-import { explainRecordHref } from '@/lib/research/explain';
+import { explainRecordQuestion } from '@/lib/research/explain';
 import { ZoomableImage } from '@/components/collection/zoomable-image';
 import { ScanTranscript } from '@/components/collection/scan-transcript';
 import { SourceImageLink, SourceLink } from '@/components/collection/source-image-link';
 import { PendingScan } from '@/components/collection/pending-scan';
 import { scanState, sourceImageLink } from '@/lib/collections/blur';
 import { getRecordTitle } from '@/lib/collections/helpers';
-import { announceToAssistant } from '@/lib/assistant/tips';
+import { announceToAssistant, askAssistant } from '@/lib/assistant/tips';
 
 interface RecordModalProps {
   collection: Collection;
@@ -375,14 +374,16 @@ export function RecordModal({
               />
             )}
             {profile && (
-              <Link
-                href={explainRecordHref(activeCollection, activeRecord)}
+              // Asks in the pop-up assistant, over the record, so they keep their place.
+              <button
+                type="button"
+                onClick={() => askAssistant(explainRecordQuestion(activeCollection, activeRecord))}
                 className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-brand-gold bg-brand-gold/10 hover:bg-brand-gold/20 transition-colors"
               >
                 <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
                 <span className="hidden sm:inline">Explain this record</span>
                 <span className="sm:hidden">Explain</span>
-              </Link>
+              </button>
             )}
             <BookmarkButton
               collectionSlug={activeCollection.slug}

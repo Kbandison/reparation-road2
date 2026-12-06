@@ -1,16 +1,18 @@
 import type { Collection, CollectionRecord } from '@/lib/types';
 import { getRecordTitle } from '@/lib/collections/helpers';
 
+type ExplainCollection = Pick<Collection, 'slug' | 'name' | 'display_columns' | 'title_columns'>;
+
 /**
- * A link that opens the assistant with a question about one record already
- * typed in. The member reads it and presses send, so it counts as one of
- * their questions only if they choose to ask it.
+ * The question behind "Explain this record". The pop-up assistant asks it as
+ * soon as the button is pressed (Kevin, 2026-12-06): pressing a button that
+ * says "explain" is the member choosing to spend a question.
  */
-export function explainRecordHref(collection: Pick<Collection, 'slug' | 'name' | 'display_columns' | 'title_columns'>, record: CollectionRecord): string {
+export function explainRecordQuestion(collection: ExplainCollection, record: CollectionRecord): string {
   const key = String(record.slug || record.id);
-  const ask =
+  return (
     `Explain this record: "${getRecordTitle(record, collection)}" in ${collection.name} ` +
     `(collection ${collection.slug}, record ${key}). ` +
-    'What kind of document is it and why was it made? What does each field mean? What should I look for next?';
-  return `/assistant?${new URLSearchParams({ ask })}`;
+    'What kind of document is it and why was it made? What does each field mean? What should I look for next?'
+  );
 }

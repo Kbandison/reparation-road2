@@ -1,7 +1,7 @@
 /**
  * The character's unprompted tips. They are written here, not generated: a
  * tip costs nothing and never uses one of the reader's questions. The AI only
- * runs if they take the tip up and send the question it drafts.
+ * runs if they press the tip's button, which asks its question.
  *
  * Safe to import from client components.
  */
@@ -11,7 +11,7 @@ export type TipKind = 'record' | 'collection' | 'empty-search';
 export interface Tip {
   kind: TipKind;
   message: string;
-  /** What the button does: put a question in the chat box, or go somewhere. */
+  /** What the button does: ask the assistant this question, or go somewhere. */
   action: { label: string; draft: string } | { label: string; href: string };
 }
 
@@ -32,6 +32,23 @@ export function onAssistantContext(handler: (context: AssistantContext) => void)
   const listener = (e: Event) => handler((e as CustomEvent<AssistantContext>).detail);
   window.addEventListener(EVENT, listener);
   return () => window.removeEventListener(EVENT, listener);
+}
+
+const ASK_EVENT = 'rr:assistant-ask';
+
+/**
+ * Opens the pop-up assistant and asks it this question straight away. For
+ * buttons whose whole meaning is "ask the assistant" (Explain this record).
+ */
+export function askAssistant(question: string): void {
+  window.dispatchEvent(new CustomEvent<string>(ASK_EVENT, { detail: question }));
+}
+
+/** Listens for askAssistant; returns the unsubscribe. */
+export function onAssistantAsk(handler: (question: string) => void): () => void {
+  const listener = (e: Event) => handler((e as CustomEvent<string>).detail);
+  window.addEventListener(ASK_EVENT, listener);
+  return () => window.removeEventListener(ASK_EVENT, listener);
 }
 
 const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);

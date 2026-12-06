@@ -8,6 +8,7 @@ import { toast } from 'sonner';
 import { X, Plus, Loader2, Maximize2, EyeOff, Lightbulb, LightbulbOff } from 'lucide-react';
 import type { ChatMessage } from '@/lib/assistant/types';
 import { setAssistantPrefs, useAssistantPrefs } from '@/lib/assistant/prefs';
+import { onAssistantAsk } from '@/lib/assistant/tips';
 import { useAssistantTip } from '@/lib/hooks/use-assistant-tip';
 import { useDragPosition, type CornerPosition } from '@/lib/hooks/use-drag-position';
 import { AssistantCharacter } from '@/components/assistant/assistant-character';
@@ -146,7 +147,8 @@ export function AssistantBubble({ signedIn }: { signedIn: boolean }) {
   // Bumped to start a visitor's conversation over.
   const [visitorChat, setVisitorChat] = useState(0);
   const [busy, setBusy] = useState(false);
-  const [draft, setDraft] = useState<{ id: number; text: string } | null>(null);
+  // A question to ask as soon as the chat is up (a tip's button, "Explain this record").
+  const [question, setQuestion] = useState<{ id: number; text: string } | null>(null);
   // A tip they opened the chat on, kept as a one-tap suggestion on that page.
   const [suggestion, setSuggestion] = useState<{ path: string; label: string; draft: string } | null>(null);
 
@@ -182,7 +184,20 @@ export function AssistantBubble({ signedIn }: { signedIn: boolean }) {
     setOpen(true);
   }, [signedIn, threadId]);
 
-  if (!visible) return null;
+  const ask = useCallback(
+    (text: string) => {
+      setQuestion((q) => ({ id: (q?.id ?? 0) + 1, text }));
+      openChat();
+    },
+    [openChat],
+  );
+
+  // A page's own "ask the assistant" button (Explain this record). It works
+  // even for someone who hid the character: they pressed a button asking for it.
+  useEffect(() => onAssistantAsk(ask), [ask]);
+
+  // Nothing to draw until the browser's preferences are known.
+  if (prefs === null) return null;
 
   const toggle = () => {
     if (drag.consumeDragClick()) return;
@@ -197,9 +212,8 @@ export function AssistantBubble({ signedIn }: { signedIn: boolean }) {
   };
 
   const takeUpTip = (text: string) => {
-    setDraft((d) => ({ id: (d?.id ?? 0) + 1, text }));
     dismiss();
-    openChat();
+    ask(text);
   };
 
   const handleNewChat = () => {
@@ -236,6 +250,7 @@ export function AssistantBubble({ signedIn }: { signedIn: boolean }) {
   return (
     <>
       {/* data-assistant-ui: the record viewer leaves keys typed in here alone. */}
+      {visible && (
       <div
         data-assistant-ui
         // Over the record viewer (z-100), which is where its tips matter most;
@@ -296,6 +311,7 @@ export function AssistantBubble({ signedIn }: { signedIn: boolean }) {
           </button>
         )}
       </div>
+      )}
 
       {everOpened && (
         <div
@@ -327,7 +343,7 @@ export function AssistantBubble({ signedIn }: { signedIn: boolean }) {
               initialMessages={initialMessages ?? []}
               visitor={!signedIn}
               compactEmpty
-              incomingDraft={draft}
+              incomingQuestion={question}
               suggestion={suggestion && suggestion.path === pathname ? suggestion : null}
               onBusyChange={setBusy}
               header={

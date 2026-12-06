@@ -224,11 +224,12 @@ interface AssistantChatProps {
   /** Text the box starts with; the user still has to send it. */
   draft?: string;
   /**
-   * A question handed over while the chat is already open (a tip they took
-   * up). A new id replaces what's in the box; it is never sent on its own.
+   * A question handed over from outside the chat (a tip's button, "Explain
+   * this record"). Each new id is asked once, straight away; if an answer is
+   * already being written it waits in the box instead.
    */
-  incomingDraft?: { id: number; text: string } | null;
-  /** A one-tap suggestion shown above the box (the current page's tip). */
+  incomingQuestion?: { id: number; text: string } | null;
+  /** A one-tap suggestion shown above the box (the current page's tip); tapping it asks. */
   suggestion?: { label: string; draft: string } | null;
   /** Not signed in: a few questions a day, links to records only, nothing saved. */
   visitor?: boolean;
@@ -262,25 +263,13 @@ export function AssistantChat({
   compactEmpty,
   onFinish,
   draft,
-  incomingDraft,
+  incomingQuestion,
   suggestion,
   visitor = false,
   onBusyChange,
 }: AssistantChatProps) {
-  // A draft handed over before the chat finished loading is there from the start.
-  const [input, setInput] = useState(incomingDraft?.text ?? draft ?? '');
+  const [input, setInput] = useState(draft ?? '');
   const inputRef = useRef<HTMLInputElement>(null);
-
-  // A handed-over draft replaces the box's text once, when it arrives.
-  // (Adjusted during render rather than in an effect: it's derived from props.)
-  const [takenDraft, setTakenDraft] = useState(incomingDraft?.id ?? null);
-  if (incomingDraft && incomingDraft.id !== takenDraft) {
-    setTakenDraft(incomingDraft.id);
-    setInput(incomingDraft.text);
-  }
-  useEffect(() => {
-    if (takenDraft !== null) inputRef.current?.focus();
-  }, [takenDraft]);
 
   const { messages, sendMessage, status, stop, error, refusal, allowance } = useAssistantChat({
     threadId,
@@ -303,6 +292,21 @@ export function AssistantChat({
   };
 
   const busy = status === 'streaming' || status === 'submitted';
+
+  // Ask a handed-over question once. The ref, not state, marks it asked: the
+  // effect must not ask twice when it re-runs (a new sendMessage, Strict Mode).
+  const askedId = useRef<number | null>(null);
+  // One that arrived mid-answer waits in the box. (Adjusted during render: it's derived from props.)
+  const [seenId, setSeenId] = useState<number | null>(null);
+  if (incomingQuestion && incomingQuestion.id !== seenId) {
+    setSeenId(incomingQuestion.id);
+    if (busy) setInput(incomingQuestion.text);
+  }
+  useEffect(() => {
+    if (!incomingQuestion || askedId.current === incomingQuestion.id) return;
+    askedId.current = incomingQuestion.id;
+    if (status === 'ready') void sendMessage(incomingQuestion.text);
+  }, [incomingQuestion, status, sendMessage]);
   useEffect(() => {
     onBusyChange?.(busy);
   }, [busy, onBusyChange]);
@@ -407,10 +411,7 @@ export function AssistantChat({
         <div className="px-3 pb-2">
           <button
             type="button"
-            onClick={() => {
-              setInput(suggestion.draft);
-              inputRef.current?.focus();
-            }}
+            onClick={() => void sendMessage(suggestion.draft)}
             className="max-w-full truncate rounded-lg border border-brand-gold/25 bg-brand-gold/[0.08] px-3 py-1.5 text-xs text-brand-gold hover:bg-brand-gold/[0.14] transition-colors"
           >
             {suggestion.label}
