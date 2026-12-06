@@ -88,10 +88,6 @@ function ToolCard({ part }: { part: ToolPart }) {
   );
 }
 
-/** What the globe button asks when the box is empty: references for the answer just given. */
-const FIND_REFERENCES =
-  'Search the internet for outside references that support or add to your last answer, and link each page you use.';
-
 const NO_NUMBERS = new Map<string, number>();
 const NO_SOURCES: Source[] = [];
 
@@ -333,30 +329,41 @@ export function AssistantChat({
     if (el) el.scrollTop = el.scrollHeight;
   }, [messages, status]);
 
+  // The globe is a switch, not a button that asks (Kevin, 2026-12-06): while
+  // it's lit, each question sent also searches the internet. It stays lit
+  // until pressed again, so a follow-up doesn't silently drop the search.
+  const [webOn, setWebOn] = useState(false);
+  // Whether the answer now being written was asked with the internet on.
+  const [askedWithWeb, setAskedWithWeb] = useState(false);
+
   const send = () => {
     const text = input.trim();
     if (!text || status !== 'ready') return;
-    void sendMessage(text);
-    setInput('');
-  };
-
-  // The globe button: the typed question with an internet search added, or,
-  // with nothing typed, outside references for the answer just given.
-  const hasAnswer = messages.some((m) => m.role === 'assistant');
-  const canSearchWeb = !visitor && status === 'ready' && (input.trim().length > 0 || hasAnswer);
-  const webLabel = input.trim()
-    ? 'Ask, and search the internet too'
-    : hasAnswer
-      ? 'Search the internet for references to the last answer'
-      : 'Type a question to search the internet too';
-  const searchWeb = () => {
-    if (!canSearchWeb) return;
-    const text = input.trim();
-    void sendMessage(text || FIND_REFERENCES, { web: true });
+    const web = webOn && !visitor;
+    setAskedWithWeb(web);
+    void sendMessage(text, { web });
     setInput('');
   };
 
   const busy = status === 'streaming' || status === 'submitted';
+
+  // What to say is happening, for the whole wait: before the answer starts,
+  // between its steps, and while it's being written. A step that's running
+  // shows its own spinner on its card, so the line steps back for it.
+  const latest = messages[messages.length - 1];
+  const answering = busy && latest?.role === 'assistant' ? latest.parts : [];
+  const lastPart = answering[answering.length - 1];
+  const activity = !busy
+    ? null
+    : lastPart?.type === 'tool' && lastPart.state === 'running'
+      ? null
+      : lastPart?.type === 'text'
+        ? 'Writing…'
+        : askedWithWeb && !answering.some((p) => p.type === 'tool' && p.name === 'web_search')
+          ? 'Searching the archive, then the internet…'
+          : answering.length > 0
+            ? 'Reading what it found…'
+            : 'Thinking…';
 
   // Ask a handed-over question once. The ref, not state, marks it asked: the
   // effect must not ask twice when it re-runs (a new sendMessage, Strict Mode).
@@ -437,10 +444,10 @@ export function AssistantChat({
         ) : (
           messages.map((m) => <MessageBubble key={m.id} message={m} sources={sourcesByMessage.get(m.id) ?? NO_SOURCES} />)
         )}
-        {status === 'submitted' && (
-          <div className="flex items-center gap-2 px-1 text-xs text-brand-muted">
+        {activity && (
+          <div role="status" className="flex items-center gap-2 px-1 text-xs text-brand-muted">
             <Loader2 className="w-3 h-3 animate-spin text-brand-gold" />
-            Thinking…
+            {activity}
           </div>
         )}
         {error && (
@@ -507,7 +514,7 @@ export function AssistantChat({
           ref={inputRef}
           value={input}
           onChange={(e) => setInput(e.target.value)}
-          placeholder="Ask the archive…"
+          placeholder={webOn && !visitor ? 'Ask the archive and the internet…' : 'Ask the archive…'}
           disabled={busy}
           className="flex-1 bg-brand-card border border-brand-gold/[0.08] rounded-xl px-3 py-2 text-sm text-brand-cream placeholder:text-brand-muted focus:outline-none focus:border-brand-gold/30 disabled:opacity-60"
         />
@@ -527,11 +534,15 @@ export function AssistantChat({
           {!visitor && (
             <button
               type="button"
-              onClick={searchWeb}
-              disabled={!canSearchWeb}
-              title={`${webLabel} (uses 1 question)`}
-              aria-label={webLabel}
-              className="px-3 rounded-xl bg-brand-card border border-brand-gold/25 text-brand-gold hover:bg-brand-gold/10 disabled:opacity-40 transition-colors"
+              onClick={() => setWebOn((on) => !on)}
+              aria-pressed={webOn}
+              aria-label="Search the internet too"
+              title={webOn ? 'Internet search is on for your questions. Click to turn it off.' : 'Also search the internet when you ask'}
+              className={`px-3 rounded-xl border transition-colors ${
+                webOn
+                  ? 'bg-brand-gold/20 border-brand-gold text-brand-gold'
+                  : 'bg-brand-card border-brand-gold/[0.12] text-brand-muted hover:text-brand-gold hover:border-brand-gold/30'
+              }`}
             >
               <Globe className="w-4 h-4" />
             </button>

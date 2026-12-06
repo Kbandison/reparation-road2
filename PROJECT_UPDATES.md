@@ -9,9 +9,9 @@ Kevin asked whether "Explain this record" pulls from the internet, and for a ref
 **Minor updates**
 - **Sources bar** under every answer: numbered chips, and the full list on a click. A source is a record or collection the assistant read in full, or anything the answer links. The list is worked out from what the tools returned and what the answer linked (`lib/assistant/sources.ts`), never from the model's say-so.
 - **Numbered markers** beside each link in the answer, matching the bar.
-- **Search the internet** is a globe button beside the send button, for signed-in people (Kevin moved it there from under the sources bar). With a question typed it asks that question and searches the internet too; with the box empty it finds outside references for the last answer. Either way it is opt-in, uses one question and up to three 1¢ searches. Outside pages are labelled "outside the archive, not verified".
-- The pop-up chat is a little bigger on wide screens: 440 by 660, up from 380 by 560.
-- **Sources-used button** beside the assistant's name, with a count, opening every source in the conversation.
+- **Search the internet** is a globe switch beside the send button, for signed-in people (Kevin moved it from under the sources bar, then made it a switch). Pressing it only lights it; while lit, each question sent also searches the internet, and it stays lit until pressed again. Each such question uses up to three 1¢ searches. Outside pages are labelled "outside the archive, not verified".
+- **Progress line:** something is always moving while an answer is on its way ("Thinking…", "Searching the archive, then the internet…", "Reading what it found…", "Writing…"). Before, the line vanished the moment the answer started and the chat sat silent. A web search now shows its card while it runs instead of after the answer.
+- The pop-up chat is bigger on wide screens: 520 by 760 (it began at 380 by 560).
 - The bar says plainly that general historical background comes from the assistant and has no source.
 - Web answers sometimes come back with HTML links; they're converted so they render and count as sources.
 

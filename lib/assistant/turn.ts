@@ -138,6 +138,15 @@ export async function runAssistantTurn({
       // its citations. Mark the end of it with each page it cites, so the chat
       // can number the passage against its sources (lib/assistant/sources.ts).
       call.on('contentBlock', (block) => {
+        // A web search just went out (they run on Anthropic's side, mid-call):
+        // show it now, so the reader sees searching instead of a silent wait.
+        // Its results are filled in once the call ends.
+        if (block.type === 'server_tool_use' && block.name === WEB_SEARCH) {
+          ui.push({ type: 'tool', id: block.id, name: WEB_SEARCH, input: block.input, state: 'running' });
+          send({ type: 'tool-start', id: block.id, name: WEB_SEARCH, input: block.input });
+          textPart = null; // what's written next goes under the search, not above it
+          return;
+        }
         if (block.type !== 'text' || !block.citations?.length) return;
         const pages = new Set(block.citations.flatMap((c) => (c.type === 'web_search_result_location' ? [c.url] : [])));
         for (const url of pages) say(citationMark(url));
@@ -150,8 +159,8 @@ export async function runAssistantTurn({
       messages.push(said);
       turn.push(said);
 
-      // Web searches ran on Anthropic's side during the call; show each one
-      // with the pages it found, like the archive tools.
+      // Web searches ran on Anthropic's side during the call; give each one
+      // the pages it found, like the archive tools.
       for (const block of message.content) {
         if (block.type !== 'server_tool_use' || block.name !== WEB_SEARCH) continue;
         const result = message.content.find(
@@ -162,8 +171,15 @@ export async function runAssistantTurn({
         const output = found
           ? { results: found.map((r) => ({ title: r.title, url: r.url })) }
           : { error: 'The web search failed.' };
-        ui.push({ type: 'tool', id: block.id, name: WEB_SEARCH, input: block.input, state: found ? 'done' : 'error', output });
-        send({ type: 'tool-start', id: block.id, name: WEB_SEARCH, input: block.input });
+        const part = ui.find((p) => p.type === 'tool' && p.id === block.id);
+        if (part?.type === 'tool') {
+          part.state = found ? 'done' : 'error';
+          part.output = output;
+        } else {
+          // The stream never announced it: show it whole.
+          ui.push({ type: 'tool', id: block.id, name: WEB_SEARCH, input: block.input, state: found ? 'done' : 'error', output });
+          send({ type: 'tool-start', id: block.id, name: WEB_SEARCH, input: block.input });
+        }
         send({ type: 'tool-end', id: block.id, output, error: !found });
       }
 

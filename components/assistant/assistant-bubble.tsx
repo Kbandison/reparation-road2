@@ -33,6 +33,8 @@ const SIZE = 56;
 const DEFAULT_POSITION: CornerPosition = { right: 24, bottom: 24 };
 /** Gap between the character and the chat panel. */
 const PANEL_GAP = 12;
+/** The chat panel's width on wide screens (matches lg:w-[520px] below). */
+const PANEL_WIDTH = 520;
 
 /** This browser's current thread, created and remembered on first use. */
 function rememberedThreadId(): string {
@@ -122,7 +124,8 @@ function panelPlacement(position: CornerPosition): CSSProperties {
   const onBottom = position.bottom + SIZE / 2 < window.innerHeight / 2;
   const clearance = SIZE + PANEL_GAP;
   return {
-    '--ap-right': onRight ? `${position.right}px` : 'auto',
+    // min(): never so far in that the panel's other edge leaves the screen.
+    '--ap-right': onRight ? `min(${position.right}px, calc(100vw - ${PANEL_WIDTH + 16}px))` : 'auto',
     '--ap-left': onRight ? 'auto' : `max(16px, calc(100vw - ${position.right + SIZE}px))`,
     '--ap-bottom': onBottom ? `${position.bottom + clearance}px` : 'auto',
     '--ap-top': onBottom ? 'auto' : `calc(100dvh - ${position.bottom - PANEL_GAP}px)`,
@@ -332,8 +335,8 @@ export function AssistantBubble({ signedIn }: { signedIn: boolean }) {
             inset-0 rounded-none border-0
             lg:inset-auto lg:top-[var(--ap-top)] lg:right-[var(--ap-right)]
             lg:bottom-[var(--ap-bottom)] lg:left-[var(--ap-left)]
-            lg:w-[440px] lg:max-w-[calc(100vw-2rem)]
-            lg:h-[660px] lg:max-h-[var(--ap-max-h)]
+            lg:w-[520px] lg:max-w-[calc(100vw-2rem)]
+            lg:h-[760px] lg:max-h-[var(--ap-max-h)]
             lg:rounded-2xl lg:border lg:border-brand-gold/[0.12]
             ${open ? 'flex' : 'hidden'}
           `}
