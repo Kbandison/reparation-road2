@@ -2,6 +2,23 @@
 
 Newest first. Each entry records when it happened (UTC), what changed, and what comes next.
 
+## 2026-12-06T19:45Z: `ai-features` is live
+
+Kevin said to make everything live. `main` was fast-forwarded to `ai-features` (848260a) and the production deploy succeeded. Nothing on `main` was newer, so there was nothing to reconcile.
+
+**What went live**
+- Everything built on `ai-features` since October: the research assistant (now a magnifying-glass character on every page, with tips, sources and a visitor mode), scan transcription, import suggestions, the AI Usage page, research activity between members, and "Search elsewhere" links.
+- All the SQL these need was already run. Research activity between members stays hidden until its switch is turned on in Admin → AI Usage.
+
+**Checked on the live site**
+- Home, a collection page and the assistant's usage endpoint answer; the character and its greeting appear.
+- A scripted browser asking a visitor question was turned away by BotID, which is what BotID is for. A visitor question from a real browser, and a signed-in question, were not checked.
+
+**Next actions**
+- Kevin: ask one question signed out and one signed in on the live site.
+- Set a $500 limit in the Anthropic Console if it isn't set.
+- Client: publish the privacy wording before the research-activity switch is turned on; consider a line saying questions to the assistant are processed by Anthropic.
+
 ## 2026-12-06T21:30Z: Sources under every assistant answer (branch `ai-features`)
 
 Kevin asked whether "Explain this record" pulls from the internet, and for a references bar like a search engine's. It usually doesn't: an explanation is the record plus the model's own background knowledge, with a web search only now and then.
